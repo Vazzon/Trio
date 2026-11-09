@@ -1,0 +1,75 @@
+# Voice meal entry — spec
+
+Branch: `feature/voice-carb-entry` (from `nightscout/Trio` `dev`). Status: draft, 2026-11-09.
+
+## Goal
+
+Say what you ate. Trio fills carbs, fat and protein on the meal entry screen. You check the numbers and confirm as you do today.
+
+"Zjadłem 2 jajka i łyżkę majonezu Winiary" → carbs 1 g · fat 21 g · protein 13 g, with a per-item breakdown and the source of every number.
+
+## Non-goals
+
+- No automatic submit. The feature only fills fields; nothing reaches the loop until the user taps the existing confirm button.
+- No bolus advice beyond what the existing bolus calculator already shows.
+- No photo recognition (later, maybe).
+- No on-device LLM in v1. The parser sits behind a protocol so one can slot in later.
+
+## Flow
+
+1. Mic button on the meal section of `TreatmentsRootView`.
+2. Speech to text: `SFSpeechRecognizer`, locale from the app language (pl-PL, en-US …), `requiresOnDeviceRecognition = true` when `supportsOnDeviceRecognition`, otherwise ask once before using Apple's server recognition.
+3. Transcript → **MealParser** (cloud LLM) → structured items.
+4. Each item → **NutritionLookup** → macros for the parsed amount.
+5. Review sheet: one row per item (name, amount in g, carbs/fat/protein, source badge, confidence). Every row editable or removable. Totals at the bottom.
+6. "Use" → writes totals into `TreatmentsStateModel` `carbs`, `fat`, `protein`; item list goes into `note`. The normal treatment flow takes over.
+
+## Components
+
+| Component | Responsibility | Notes |
+|---|---|---|
+| `VoiceMealCapture` | mic permission, record, transcript | `NSMicrophoneUsageDescription`, `NSSpeechRecognitionUsageDescription` in Info.plist |
+| `MealParser` (protocol) | transcript → `[ParsedFoodItem]` | v1 impl: `ClaudeMealParser` |
+| `ClaudeMealParser` | one Messages API call, tool use with a JSON schema forcing the output shape | default model `claude-haiku-5-5` (latency), configurable |
+| `NutritionLookup` | item → macros per 100 g → scaled to amount | Open Food Facts search API first, then LLM estimate |
+| `VoiceMealReviewView` | per-item review + totals | the safety surface — see below |
+| Settings | toggle (off by default), API key, model | key stored in `Keychain` (already registered in `StorageAssembly`) |
+
+`ParsedFoodItem`: `name`, `brand?`, `quantity`, `unit` (g, ml, piece, tbsp, tsp, slice, plate…), `grams_estimate`, `confidence` (0–1), `assumption?` (e.g. "medium egg ≈ 50 g").
+
+Macro source badge per item: `OFF` (product match), `OFF generic`, `LLM estimate`. An `LLM estimate` row is visually marked.
+
+## Safety
+
+- Fields are pre-filled, never submitted. Existing validation (max carbs, max fat/protein) still applies.
+- Any item with `confidence < 0.6` or source `LLM estimate` is highlighted, and totals show "contains estimates".
+- Spoken numbers are echoed back in the review ("2 jajka", "1 łyżka") so a misheard "15"/"50" is visible before confirm.
+- Network or API failure → clear error, fields untouched. Never a partial silent fill.
+- Feature off by default. No key = no button.
+
+## Privacy
+
+- Only the transcript text leaves the phone (to the LLM provider and to Open Food Facts). No glucose, IOB, settings or identifiers are sent.
+- Settings screen states this in one sentence before the key field.
+
+## Upstream reality
+
+A cloud LLM with a user API key is the weakest point for an upstream PR. Mitigations: off by default, provider behind `MealParser`, no data beyond the transcript. Ask in Trio discussions/Discord before opening the PR.
+
+## Acceptance
+
+- [ ] Saying a 2–3 item meal fills carbs/fat/protein and lists every item with a source badge.
+- [ ] Nothing is saved or bolused until the existing confirm action.
+- [ ] Editing or removing a row updates the totals.
+- [ ] No API key → no mic button; API/network error → message, fields unchanged.
+- [ ] Polish and English input both parse.
+
+## Validation (personal, before any PR)
+
+One week, every voice entry checked against a manual entry (label/weighed). **Kill signal:** more than 1 in 10 entries with carbs off by more than 20 %. Then the parser or lookup is not good enough to sit next to a dosing screen.
+
+## Open questions
+
+1. Open Food Facts coverage for Polish products — is search good enough, or do we need the barcode as a fallback?
+2. Portions without grams ("talerz makaronu") — accept the LLM estimate with a mark, or force the user to pick a size?
+3. Does the existing fat/protein → FPU conversion kick in from these fields as with manual entry? (Check `TreatmentsStateModel` before building.)
