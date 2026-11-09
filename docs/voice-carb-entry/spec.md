@@ -74,5 +74,8 @@ One week, every voice entry checked against a manual entry (label/weighed). **Ki
 
 ## Open questions
 
-1. Open Food Facts coverage for Polish products — is search good enough, or do we need the barcode as a fallback?
-2. Does the existing fat/protein → FPU conversion kick in from these fields as with manual entry? (Check `TreatmentsStateModel` before building.)
+1. Open Food Facts coverage for Polish products — is search good enough, or do we need the barcode as a fallback? Probe 2026-11-09: 1/5 answered ("chleb żytni razowy" → match), 4/5 HTTP 503 from `cgi/search.pl` on retry. Coverage still unknown; search reliability is itself a risk → cache hits locally and plan a second source. Fitatu has good Polish data per the user; whether it has a usable API is unverified.
+
+## Resolved
+
+- FPU: filling `TreatmentsStateModel.fat` / `.protein` uses the same save path as manual entry (`TreatmentsStateModel.swift:689–708`: `fpuID` set when fat or protein > 0; `useFPUconversion` from settings). No extra work.
