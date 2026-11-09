@@ -68,8 +68,11 @@ A cloud LLM with a user API key is the weakest point for an upstream PR. Mitigat
 
 One week, every voice entry checked against a manual entry (label/weighed). **Kill signal:** more than 1 in 10 entries with carbs off by more than 20 %. Then the parser or lookup is not good enough to sit next to a dosing screen.
 
+## Decisions
+
+- 2026-11-09 — Portions without grams ("talerz makaronu"): the LLM estimates `grams_estimate`, states the assumption in `assumption`, and the row is marked as an estimate (same treatment as `LLM estimate`). No forced size picker.
+
 ## Open questions
 
 1. Open Food Facts coverage for Polish products — is search good enough, or do we need the barcode as a fallback?
-2. Portions without grams ("talerz makaronu") — accept the LLM estimate with a mark, or force the user to pick a size?
-3. Does the existing fat/protein → FPU conversion kick in from these fields as with manual entry? (Check `TreatmentsStateModel` before building.)
+2. Does the existing fat/protein → FPU conversion kick in from these fields as with manual entry? (Check `TreatmentsStateModel` before building.)
