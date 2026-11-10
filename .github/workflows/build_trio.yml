@@ -252,6 +252,18 @@ jobs:
           echo 'SWIFT_ACTIVE_COMPILATION_CONDITIONS = $(inherited) DEV_BRANCH_WARNING_DISABLED' >> ConfigOverride.xcconfig
           echo "::warning::Development branch warning disabled for this build."
 
+      # Voice meal entry (fork only): bake the OpenAI key into the build from the repo
+      # secret OPENAI_API_KEY. Same gitignored file as above, so the key never lands in git.
+      - name: Configure OpenAI key
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          if [ -n "$OPENAI_API_KEY" ]; then
+            echo "OPENAI_API_KEY = ${OPENAI_API_KEY}" >> ConfigOverride.xcconfig
+          else
+            echo "::notice::OPENAI_API_KEY secret not set - voice meal entry has no key in this build."
+          fi
+
       # Patch Fastlane Match to not print tables
       - name: Patch Match Tables
         run: |

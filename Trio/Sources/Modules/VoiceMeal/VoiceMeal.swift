@@ -3,6 +3,21 @@ import Foundation
 /// Voice meal entry: speech or photo → parsed food items → pre-filled meal entry the user confirms.
 /// Spec: docs/voice-carb-entry/spec.md
 enum VoiceMeal {
-    /// Off until the user enables it and stores an API key.
+    /// Off until the user enables it.
     static let isEnabledByDefault = false
+
+    /// Below this the review screen marks the row as an estimate.
+    static let lowConfidence = 0.6
+
+    /// Sanity limits on what the parser may return. Above them the answer is rejected, not clamped.
+    static let maxItems = 20
+    static let maxGramsPerItem = 2000.0
+
+    /// The key comes from `OPENAI_API_KEY` in the gitignored `ConfigOverride.xcconfig`
+    /// (GitHub: repo secret), mapped through Info.plist. Empty or unexpanded → no key.
+    static func bundledAPIKey(_ bundle: Bundle = .main) -> String? {
+        guard let raw = bundle.object(forInfoDictionaryKey: "OpenAIAPIKey") as? String else { return nil }
+        let key = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        return key.isEmpty || key.hasPrefix("$(") ? nil : key
+    }
 }
