@@ -23,3 +23,9 @@ Question: would `nightscout/Trio` accept the voice/photo meal entry (cloud LLM +
 1. Keep it in the fork (personal), run the validation week.
 2. Comment on #1717 with validation data (after the week) and offer the LLM-free slice: speech → on-device parse → OFF → review. Needs a non-LLM parser.
 3. Companion app (paulingham's suggestion) writing carbs via Shortcuts/Nightscout — outside Trio, no policy conflict.
+
+## Addendum (same day): Discord + wider search
+- Discord: not searchable from here (login-gated, no tool). GitHub Discussions are disabled on nightscout/Trio (`has_discussions: false`).
+- #268 "Food Manager & Database" — closed; dnzxy: "Feel free to PR something like this as a service integration, e.g. a 'MyFitnessPal' integration. Not on the roadmap to include this." → an Open Food Facts lookup as a *service integration* (no LLM) is the one door explicitly left open.
+- #804 "Favorite foods" — closed as stale (not planned). #964 smart scales — not planned.
+- No issue about voice/speech meal entry.

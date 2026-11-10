@@ -70,6 +70,41 @@ import Testing
     }
 
     @Test(
+        "Corrections ride in the text part after the transcript; photo-only corrections have no empty text"
+    ) func correctionsRequest() throws {
+        let line = "Corrections by the user (use these amounts): Jajka 120 g"
+        let parser = OpenAIMealParser(apiKey: Self.key)
+        let jpeg = Data([0xFF, 0xD8])
+
+        func userParts(_ input: VoiceMealInput) throws -> [[String: Any]] {
+            let body = try Self.json(parser.makeRequest(input))
+            return try #require((body["messages"] as? [[String: Any]])?.last?["content"] as? [[String: Any]])
+        }
+
+        let both = try userParts(VoiceMealInput(transcript: "dwa jajka", imageJPEG: jpeg, corrections: line))
+        #expect(both.map { $0["type"] as? String } == ["text", "image_url"])
+        #expect(both.first?["text"] as? String == "dwa jajka\n\n\(line)")
+
+        let photoOnly = try userParts(VoiceMealInput(transcript: nil, imageJPEG: jpeg, corrections: line))
+        #expect(photoOnly.map { $0["type"] as? String } == ["text", "image_url"])
+        #expect(photoOnly.first?["text"] as? String == line)
+
+        let blank = try userParts(VoiceMealInput(transcript: "  ", imageJPEG: jpeg, corrections: " "))
+        #expect(blank.map { $0["type"] as? String } == ["image_url"])
+    }
+
+    @Test("Prompt: user corrections override transcript and photo; strict schema stays") func correctionsPrompt() throws {
+        let prompt = OpenAIMealParser.systemPrompt
+        #expect(prompt.contains("User corrections override both the words and the photo"))
+        #expect(prompt.contains("Already confirmed by the user, do not list again"))
+        #expect(prompt.contains("Removed by the user"))
+        let body = try Self.json(OpenAIMealParser(apiKey: Self.key).makeRequest(VoiceMealInput(transcript: "x")))
+        let format = try #require(body["response_format"] as? [String: Any])
+        let schema = try #require(format["json_schema"] as? [String: Any])
+        #expect(schema["strict"] as? Bool == true)
+    }
+
+    @Test(
         "Transcript + photo in one request: text and image_url parts, prompt carries the precedence rule"
     ) func transcriptAndPhoto() throws {
         let jpeg = Data([0xFF, 0xD8, 0xFF])

@@ -217,6 +217,19 @@ struct VoiceMealOpenFoodFactsLookup: VoiceMealOpenFoodFactsSearching {
 }
 
 enum VoiceMealText {
+    /// The same food by name, in either direction, with the Open Food Facts inflection-aware rule
+    /// (jajka / jajko, case and diacritics ignored).
+    static func sameFood(_ a: String, _ b: String) -> Bool {
+        VoiceMealOpenFoodFactsLookup.nameMatches(a, productName: b)
+            || VoiceMealOpenFoodFactsLookup.nameMatches(b, productName: a)
+    }
+
+    /// A name for the parser hint: whitespace and newlines collapsed to single spaces, at most 60 characters.
+    static func hintName(_ name: String) -> String {
+        let collapsed = name.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        return String(collapsed.prefix(60))
+    }
+
     /// Lowercased, diacritic-folded (incl. ł), whitespace collapsed.
     static func fold(_ text: String) -> String {
         text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX"))

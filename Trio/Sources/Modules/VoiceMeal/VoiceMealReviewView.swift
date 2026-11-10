@@ -5,8 +5,9 @@ struct VoiceMealReviewView: View {
     @Bindable var model: VoiceMealReviewModel
     let onCancel: () -> Void
     let onUse: () -> Void
-    /// A prepared JPEG to add to the spoken meal. nil hides the photo button.
-    var onPhoto: ((Data) -> Void)?
+    /// Raises the photo request; the pickers live on the sheet root, not here (this view swaps its content while
+    /// analysing). nil hides the photo button.
+    var onAddPhoto: (() -> Void)?
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(AppState.self) private var appState
@@ -40,6 +41,15 @@ struct VoiceMealReviewView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .ready:
             List {
+                if !model.skippedFromPhoto.isEmpty {
+                    let skipped = model.skippedFromPhoto.joined(separator: ", ")
+                    Section {
+                        Label("Skipped from the photo (same as rows you changed): \(skipped)", systemImage: "info.circle")
+                            .font(.footnote)
+                            .foregroundStyle(.orange)
+                    }
+                    .listRowBackground(Color.chart)
+                }
                 ForEach(model.rows) { row in
                     VoiceMealReviewRowView(model: model, row: row)
                         .swipeActions {
@@ -59,8 +69,10 @@ struct VoiceMealReviewView: View {
     }
 
     @ViewBuilder private var photoButton: some View {
-        if let onPhoto, model.canAddPhoto {
-            VoiceMealPhotoButton(hasPhoto: model.usesPhoto, onPhoto: onPhoto)
+        if let onAddPhoto, model.canAddPhoto {
+            Button(action: onAddPhoto) {
+                Label(model.usesPhoto ? "Replace photo" : "Add photo", systemImage: "camera")
+            }
         }
     }
 
@@ -146,6 +158,12 @@ private struct VoiceMealReviewRowView: View {
             }
             if let assumption = row.assumption {
                 Text(assumption).font(.caption).foregroundStyle(.secondary)
+            }
+            if let source = row.macrosSourceName {
+                Text("macros from: \(source)").font(.caption).foregroundStyle(.orange)
+            }
+            if row.isLocked {
+                Label("edited by you", systemImage: "pencil").font(.caption2).foregroundStyle(.secondary)
             }
         }
         .padding(.vertical, 2)

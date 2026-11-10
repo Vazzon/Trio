@@ -36,7 +36,7 @@ struct OpenAIMealParser: MealParser {
         guard !input.isEmpty else { throw MealParserError.emptyInput }
 
         var content: [[String: Any]] = []
-        if let text = input.transcript?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty {
+        if let text = Self.userText(input) {
             content.append(["type": "text", "text": text])
         }
         if let jpeg = input.imageJPEG {
@@ -66,6 +66,14 @@ struct OpenAIMealParser: MealParser {
         return request
     }
 
+    /// Transcript, then the user's corrections line; nil when both are empty (never an empty text part).
+    static func userText(_ input: VoiceMealInput) -> String? {
+        let parts = [input.transcript, input.corrections]
+            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        return parts.isEmpty ? nil : parts.joined(separator: "\n\n")
+    }
+
     static let systemPrompt = """
     You extract the foods a person ate from their words (Polish or English) and/or a photo of the meal.
     Return one item per food. List cooking fats, sauces and toppings (butter, oil, cream, mayonnaise) as \
@@ -81,6 +89,9 @@ struct OpenAIMealParser: MealParser {
     (then set `assumption`, so the item counts as an estimate). Never change an amount the person stated.
     When only a photo is given (no words): identify the foods that are visible and estimate every amount, \
     setting `assumption` on every item (e.g. "1 slice ≈ 40 g").
+    A line "Already confirmed by the user, do not list again" names foods the person already settled after \
+    reviewing; a line "Removed by the user" names foods they deleted. User corrections override both the words \
+    and the photo: never return a confirmed or removed food, and return only the other foods, as above.
     Do not compute nutrition values.
     """
 

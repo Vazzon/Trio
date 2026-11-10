@@ -51,14 +51,11 @@ struct VoiceMealPhotoButton: View {
     var title: LocalizedStringKey?
     let onPhoto: (Data) -> Void
 
-    @State private var choosing = false
-    @State private var showCamera = false
-    @State private var showLibrary = false
-    @State private var libraryItem: PhotosPickerItem?
+    @State private var requested = false
 
     var body: some View {
         Button {
-            choosing = true
+            requested = true
         } label: {
             if let title {
                 Label(title, systemImage: "camera")
@@ -66,34 +63,101 @@ struct VoiceMealPhotoButton: View {
                 Label(hasPhoto ? "Replace photo" : "Add photo", systemImage: "camera")
             }
         }
-        .confirmationDialog("Photo of the meal", isPresented: $choosing) {
-            if UIImagePickerController.isSourceTypeAvailable(.camera) {
-                Button("Take photo") { showCamera = true }
+        .voiceMealPhotoPicker(isRequested: $requested, onPhoto: onPhoto)
+    }
+}
+
+extension View {
+    /// Owns the photo dialog, camera cover and library picker. Attach it to a view that stays in the hierarchy
+    /// for as long as the pickers can be up (never to a button whose screen swaps while analysing); the button
+    /// only sets `isRequested`. `onPhoto` fires after the camera cover or library picker is fully gone.
+    func voiceMealPhotoPicker(isRequested: Binding<Bool>, onPhoto: @escaping (Data) -> Void) -> some View {
+        modifier(VoiceMealPhotoPickerModifier(isRequested: isRequested, onPhoto: onPhoto))
+    }
+}
+
+private struct VoiceMealPhotoPickerModifier: ViewModifier {
+    @Binding var isRequested: Bool
+    let onPhoto: (Data) -> Void
+
+    @State private var showCamera = false
+    /// True from opening the camera until its cover has finished dismissing (`fullScreenCover` onDismiss).
+    @State private var coverUp = false
+    @State private var showLibrary = false
+    @State private var libraryItem: PhotosPickerItem?
+    /// A prepared JPEG waiting for the pickers to be gone.
+    @State private var pending: Data?
+    /// When the library picker last went away. The photos picker finishes dismissing without a callback, so its
+    /// photo is held back for `librarySettle` after that.
+    @State private var libraryClosedAt: ContinuousClock.Instant?
+    static let librarySettle: Duration = .milliseconds(500)
+
+    func body(content: Content) -> some View {
+        content
+            .confirmationDialog("Photo of the meal", isPresented: $isRequested) {
+                if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                    Button("Take photo") {
+                        coverUp = true
+                        showCamera = true
+                    }
+                }
+                Button("Choose from library") { showLibrary = true }
+                Button("Cancel", role: .cancel) {}
             }
-            Button("Choose from library") { showLibrary = true }
-            Button("Cancel", role: .cancel) {}
-        }
-        .photosPicker(isPresented: $showLibrary, selection: $libraryItem, matching: .images)
-        .onChange(of: libraryItem) {
-            guard let item = libraryItem else { return }
-            libraryItem = nil
-            Task {
-                guard let data = try? await item.loadTransferable(type: Data.self) else { return }
-                let jpeg = await Task.detached { VoiceMealPhoto.prepare(imageData: data) }.value
-                if let jpeg { onPhoto(jpeg) }
-            }
-        }
-        .fullScreenCover(isPresented: $showCamera) {
-            VoiceMealCameraPicker { image in
-                showCamera = false
-                guard let image else { return }
-                Task {
-                    let jpeg = await Task.detached { VoiceMealPhoto.prepare(image) }.value
-                    if let jpeg { onPhoto(jpeg) }
+            .photosPicker(isPresented: $showLibrary, selection: $libraryItem, matching: .images)
+            .onChange(of: showLibrary) {
+                if showLibrary {
+                    libraryClosedAt = nil
+                } else {
+                    libraryClosedAt = ContinuousClock.now
+                    deliver()
+                    // Re-check once the settle time is over (the load may have finished long before).
+                    Task {
+                        try? await Task.sleep(for: VoiceMealPhotoPickerModifier.librarySettle)
+                        deliver()
+                    }
                 }
             }
-            .ignoresSafeArea()
-        }
+            .onChange(of: libraryItem) {
+                guard let item = libraryItem else { return }
+                libraryItem = nil
+                Task {
+                    guard let data = try? await item.loadTransferable(type: Data.self) else { return }
+                    let jpeg = await Task.detached { VoiceMealPhoto.prepare(imageData: data) }.value
+                    receive(jpeg)
+                }
+            }
+            .fullScreenCover(isPresented: $showCamera, onDismiss: {
+                coverUp = false
+                deliver()
+            }) {
+                VoiceMealCameraPicker { image in
+                    showCamera = false
+                    guard let image else { return }
+                    Task {
+                        let jpeg = await Task.detached { VoiceMealPhoto.prepare(image) }.value
+                        receive(jpeg)
+                    }
+                }
+                .ignoresSafeArea()
+            }
+    }
+
+    private func receive(_ jpeg: Data?) {
+        guard let jpeg else { return }
+        pending = jpeg
+        deliver()
+    }
+
+    /// Hands the photo on only once neither picker is presented or dismissing, so the receiver may change the
+    /// screen underneath without tearing a presentation down.
+    private func deliver() {
+        guard let jpeg = pending, !coverUp, !showCamera, !showLibrary else { return }
+        // Library: wait at least `librarySettle` after the picker went away, whichever finishes later with the load.
+        if let closed = libraryClosedAt, ContinuousClock.now - closed < Self.librarySettle { return }
+        pending = nil
+        libraryClosedAt = nil
+        onPhoto(jpeg)
     }
 }
 

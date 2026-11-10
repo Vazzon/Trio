@@ -88832,6 +88832,16 @@
         }
       }
     },
+    "edited by you" : {
+      "localizations" : {
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "edytowane przez Ciebie"
+          }
+        }
+      }
+    },
     "Contains estimates" : {
       "localizations" : {
         "pl" : {
@@ -132750,6 +132760,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Oszacowano ze zdjęcia · pewność %1$@ %%"
+          }
+        }
+      }
+    },
+    "macros from: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macros from: %1$@"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "makro z: %1$@"
+          }
+        }
+      }
+    },
+    "Skipped from the photo (same as rows you changed): %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skipped from the photo (same as rows you changed): %1$@"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pominięte ze zdjęcia (to samo co zmienione przez Ciebie pozycje): %1$@"
           }
         }
       }

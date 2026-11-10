@@ -196,7 +196,9 @@ extension VoiceMeal {
         let transcript = transcript
         let review = review
         analysisTask?.cancel()
-        analysisTask = Task { await review.analyse(VoiceMealInput(transcript: transcript, imageJPEG: jpeg)) }
+        // Built before `analyse` clears the rows: the user's edited and removed rows travel with the photo.
+        let input = review.inputAddingPhoto(jpeg, transcript: transcript)
+        analysisTask = Task { await review.analyse(input) }
     }
 
     /// Fills the meal fields from the reviewed rows. Never saves or boluses.

@@ -72,6 +72,8 @@ private struct VoiceMealSheet: View {
     let onUse: () -> Void
     let onClose: () -> Void
 
+    @State private var photoRequested = false
+
     // The sheet inherits both from the meal screen that presents it (Treatments.RootView injects AppState).
     @Environment(\.colorScheme) private var colorScheme
     @Environment(AppState.self) private var appState
@@ -79,7 +81,12 @@ private struct VoiceMealSheet: View {
     var body: some View {
         Group {
             if flow.phase == .review {
-                VoiceMealReviewView(model: flow.review, onCancel: onClose, onUse: onUse, onPhoto: flow.addPhoto)
+                VoiceMealReviewView(
+                    model: flow.review,
+                    onCancel: onClose,
+                    onUse: onUse,
+                    onAddPhoto: { photoRequested = true }
+                )
             } else {
                 NavigationStack {
                     content
@@ -94,6 +101,8 @@ private struct VoiceMealSheet: View {
                 }
             }
         }
+        // Photo pickers live here, on a view that stays while the review swaps to "analysing" under a presented cover.
+        .voiceMealPhotoPicker(isRequested: $photoRequested) { flow.addPhoto($0) }
         // On appear, so the flow starts only once the sheet is really on screen (idle guard: once per appearance).
         .task { await flow.start(start) }
         .onChange(of: flow.phase) {

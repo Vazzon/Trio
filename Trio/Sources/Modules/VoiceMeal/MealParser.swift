@@ -4,6 +4,8 @@ import Foundation
 struct VoiceMealInput: Equatable {
     var transcript: String?
     var imageJPEG: Data?
+    /// Set when a photo is added to a meal the user already edited: the rows they kept and the ones they removed.
+    var corrections: String?
 
     var isEmpty: Bool {
         (transcript?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true) && imageJPEG == nil
