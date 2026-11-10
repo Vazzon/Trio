@@ -24,4 +24,14 @@ enum VoiceMeal {
         let key = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         return key.isEmpty || key.hasPrefix("$(") ? nil : key
     }
+
+    /// The mic button shows only when the user enabled the feature AND a key is bundled.
+    static func isAvailable(enabled: Bool, apiKey: String?) -> Bool {
+        guard enabled, let key = apiKey else { return false }
+        return !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    static func isAvailable(settings: TrioSettings, bundle: Bundle = .main) -> Bool {
+        isAvailable(enabled: settings.voiceMealEnabled, apiKey: bundledAPIKey(bundle))
+    }
 }
