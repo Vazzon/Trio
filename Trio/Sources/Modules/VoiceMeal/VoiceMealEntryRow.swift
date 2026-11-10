@@ -1,0 +1,113 @@
+import SwiftUI
+import UIKit
+
+/// The mic row in the meal section. Renders nothing unless the feature is enabled and a key is bundled.
+/// One sheet presentation with its own flow, so a late dismiss of an old sheet cannot cancel a new one.
+private struct VoiceMealPresentation: Identifiable {
+    let id = UUID()
+    let flow: VoiceMealFlow
+}
+
+struct VoiceMealEntryRow: View {
+    let state: Treatments.StateModel
+    /// Built on the tap, so a hidden or unused row never allocates a flow.
+    @State private var presentation: VoiceMealPresentation?
+
+    var body: some View {
+        if VoiceMeal.isAvailable(settings: state.settings.settings) {
+            Button {
+                presentation?.flow.cancel()
+                let next = VoiceMealPresentation(flow: VoiceMealFlow.live())
+                presentation = next
+                Task { await next.flow.begin() }
+            } label: {
+                Label("Describe meal", systemImage: "mic")
+            }
+            .sheet(item: $presentation) { current in
+                VoiceMealSheet(flow: current.flow) {
+                    if current.flow.use(on: state) { presentation = nil }
+                } onClose: {
+                    presentation = nil
+                }
+                .onDisappear { current.flow.cancel() }
+            }
+        }
+    }
+}
+
+private struct VoiceMealSheet: View {
+    @Bindable var flow: VoiceMealFlow
+    let onUse: () -> Void
+    let onClose: () -> Void
+
+    var body: some View {
+        Group {
+            if flow.phase == .review {
+                VoiceMealReviewView(model: flow.review, onCancel: onClose, onUse: onUse)
+            } else {
+                NavigationStack {
+                    content
+                        .navigationTitle(Text("Voice meal"))
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button(isMessage ? "Close" : "Cancel", action: onClose)
+                            }
+                        }
+                }
+            }
+        }
+        .onChange(of: flow.phase) {
+            if flow.phase == .closed { onClose() }
+        }
+        .alert("Use Apple's servers?", isPresented: consentBinding) {
+            Button("Allow") { flow.answerConsent(allow: true) }
+            Button("Cancel", role: .cancel) { flow.answerConsent(allow: false) }
+        } message: {
+            Text("Speech recognition for this language is not available on your phone. Apple's servers will process the audio.")
+        }
+    }
+
+    private var isMessage: Bool {
+        if case .message = flow.phase { return true }
+        return false
+    }
+
+    private var consentBinding: Binding<Bool> {
+        Binding(get: { flow.phase == .needsConsent }, set: { _ in })
+    }
+
+    @ViewBuilder private var content: some View {
+        switch flow.phase {
+        case .listening:
+            VStack(spacing: 20) {
+                Image(systemName: "mic.fill").font(.system(size: 48)).foregroundStyle(.red)
+                Text(flow.partialTranscript.isEmpty ? "Listening…" : flow.partialTranscript)
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(flow.partialTranscript.isEmpty ? .secondary : .primary)
+                Button {
+                    Task { await flow.stop() }
+                } label: {
+                    Label("Stop", systemImage: "stop.circle.fill").font(.title2)
+                }
+                .buttonStyle(.borderedProminent)
+            }
+            .padding()
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        case let .message(text, offersSettings):
+            VStack(spacing: 16) {
+                Image(systemName: "exclamationmark.triangle").font(.largeTitle).foregroundStyle(.orange)
+                Text(text).multilineTextAlignment(.center)
+                if offersSettings {
+                    Button("Open Settings") {
+                        if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+                    }
+                }
+            }
+            .padding()
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        default:
+            ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+}

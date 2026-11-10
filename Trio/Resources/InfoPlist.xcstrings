@@ -1791,6 +1791,42 @@
           }
         }
       }
+    },
+    "NSMicrophoneUsageDescription" : {
+      "comment" : "Privacy - Microphone Usage Description",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trio listens while you describe a meal so it can fill in carbs, fat and protein for you to check."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trio słucha, gdy opisujesz posiłek, aby uzupełnić węglowodany, tłuszcze i białko do Twojej weryfikacji."
+          }
+        }
+      }
+    },
+    "NSSpeechRecognitionUsageDescription" : {
+      "comment" : "Privacy - Speech Recognition Usage Description",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your meal description is turned into text to fill in carbs, fat and protein for you to check."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opis posiłku jest zamieniany na tekst, aby uzupełnić węglowodany, tłuszcze i białko do Twojej weryfikacji."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

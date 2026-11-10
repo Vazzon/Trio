@@ -1,0 +1,254 @@
+import Foundation
+import Observation
+
+extension VoiceMeal {
+    /// "pl-PL" when the first preferred language is Polish, otherwise "en-US".
+    static func recognitionLocale(preferredLanguages: [String]) -> Locale {
+        let first = preferredLanguages.first?.lowercased() ?? ""
+        return Locale(identifier: first.hasPrefix("pl") ? "pl-PL" : "en-US")
+    }
+
+    enum RecognitionPlan: Equatable {
+        /// Audio never leaves the phone.
+        case onDevice
+        /// Apple's servers, with the user's earlier consent.
+        case server
+        /// Server recognition is the only option and the user has not agreed (yet).
+        case askConsent
+    }
+
+    /// On-device whenever supported. Otherwise server only after an explicit Allow; a stored Cancel or no answer asks again.
+    static func recognitionPlan(supportsOnDevice: Bool, storedConsent: Bool?) -> RecognitionPlan {
+        if supportsOnDevice { return .onDevice }
+        return storedConsent == true ? .server : .askConsent
+    }
+
+    static let serverRecognitionConsentKey = "VoiceMeal.serverRecognitionConsent"
+
+    /// The single place the app picks its nutrition lookup. Step 5 swaps this line.
+    static func makeNutritionLookup() -> any NutritionLookup {
+        VoiceMealUnavailableLookup()
+    }
+}
+
+/// Stand-in until the real lookup lands: every analysis ends in a clear message and no rows.
+struct VoiceMealUnavailableLookup: NutritionLookup {
+    struct Unavailable: LocalizedError {
+        var errorDescription: String? { "Nutrition lookup is not available in this build yet." }
+    }
+
+    func nutrition(for _: ParsedFoodItem) async throws -> VoiceMealNutrition {
+        throw Unavailable()
+    }
+}
+
+/// Drives the sheet: permissions → listening → transcript → review. Touches the meal fields only through `use(on:)`.
+@MainActor @Observable final class VoiceMealFlow {
+    enum Phase: Equatable {
+        case idle
+        case requestingAccess
+        case needsConsent
+        case listening
+        case transcribing
+        case review
+        case message(String, offersSettings: Bool)
+        case closed
+    }
+
+    static let maxDuration: Duration = .seconds(60)
+
+    private(set) var phase: Phase = .idle
+    private(set) var partialTranscript = ""
+    let review: VoiceMealReviewModel
+
+    @ObservationIgnored private let capture: any VoiceMealSpeechCapturing
+    @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private let preferredLanguages: [String]
+    @ObservationIgnored private let maxDuration: Duration
+    @ObservationIgnored private let sleep: @Sendable(Duration) async throws -> Void
+    @ObservationIgnored private var generation = 0
+    @ObservationIgnored private var capTask: Task<Void, Never>?
+    @ObservationIgnored private var analysisTask: Task<Void, Never>?
+    @ObservationIgnored private var pendingLocale: Locale?
+
+    init(
+        capture: any VoiceMealSpeechCapturing,
+        review: VoiceMealReviewModel,
+        defaults: UserDefaults = .standard,
+        preferredLanguages: [String] = Locale.preferredLanguages,
+        maxDuration: Duration = VoiceMealFlow.maxDuration,
+        sleep: @escaping @Sendable(Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+    ) {
+        self.capture = capture
+        self.review = review
+        self.defaults = defaults
+        self.preferredLanguages = preferredLanguages
+        self.maxDuration = maxDuration
+        self.sleep = sleep
+    }
+
+    static func live() -> VoiceMealFlow {
+        VoiceMealFlow(
+            capture: VoiceMealSpeechCapture(),
+            review: VoiceMealReviewModel(parser: OpenAIMealParser(), lookup: VoiceMeal.makeNutritionLookup())
+        )
+    }
+
+    func begin() async {
+        guard phase == .idle else { return }
+        generation += 1
+        let mine = generation
+        phase = .requestingAccess
+        partialTranscript = ""
+        let access = await capture.requestAccess()
+        guard mine == generation, phase == .requestingAccess else { return }
+        guard access == .granted else {
+            phase = .message(
+                "Trio needs microphone and speech recognition access. Turn them on in iOS Settings > Trio.",
+                offersSettings: true
+            )
+            return
+        }
+        let locale = VoiceMeal.recognitionLocale(preferredLanguages: preferredLanguages)
+        // Before any consent question: no point asking about servers for a recognizer that cannot run.
+        guard capture.isRecognizerAvailable(for: locale) else {
+            phase = .message(Self.message(for: VoiceMealCaptureError.recognizerUnavailable), offersSettings: false)
+            return
+        }
+        let stored = defaults.object(forKey: VoiceMeal.serverRecognitionConsentKey) as? Bool
+        let plan = VoiceMeal.recognitionPlan(
+            supportsOnDevice: capture.supportsOnDeviceRecognition(for: locale),
+            storedConsent: stored
+        )
+        switch plan {
+        case .onDevice: startListening(locale: locale, requireOnDevice: true)
+        case .server: startListening(locale: locale, requireOnDevice: false)
+        case .askConsent:
+            pendingLocale = locale
+            phase = .needsConsent
+        }
+    }
+
+    /// Answer to the one-time "Apple's servers will process the audio" alert. Cancel records nothing.
+    /// Allow is stored only once recording has actually started.
+    func answerConsent(allow: Bool) {
+        guard phase == .needsConsent, let locale = pendingLocale else { return }
+        pendingLocale = nil
+        if allow {
+            if startListening(locale: locale, requireOnDevice: false) {
+                defaults.set(true, forKey: VoiceMeal.serverRecognitionConsentKey)
+            }
+        } else {
+            defaults.set(false, forKey: VoiceMeal.serverRecognitionConsentKey)
+            phase = .closed
+        }
+    }
+
+    /// The user pressed Stop: ends the audio, takes the final transcript, runs the review.
+    func stop() async {
+        guard phase == .listening else { return }
+        capTask?.cancel()
+        capTask = nil
+        await finishRecording()
+    }
+
+    /// Sheet dismissed or Cancel: everything torn down, back to idle.
+    func cancel() {
+        generation += 1
+        capTask?.cancel()
+        capTask = nil
+        analysisTask?.cancel()
+        analysisTask = nil
+        pendingLocale = nil
+        capture.cancel()
+        partialTranscript = ""
+        phase = .idle
+    }
+
+    /// Fills the meal fields from the reviewed rows. Never saves or boluses.
+    @discardableResult func use(on target: VoiceMealFillTarget) -> Bool {
+        guard phase == .review, review.use(on: target) else { return false }
+        phase = .closed
+        return true
+    }
+
+    // MARK: - Internals
+
+    /// Shared by Stop and the time cap. Never touches `capTask`, so the cap cannot cancel itself.
+    /// If the capture already ended by itself, `captureEnded` has moved the phase and this returns.
+    private func finishRecording() async {
+        guard phase == .listening else { return }
+        phase = .transcribing
+        let mine = generation
+        do {
+            let transcript = try await capture.stop()
+            guard mine == generation else { return }
+            await beginReview(transcript: transcript)?.value
+        } catch {
+            guard mine == generation else { return }
+            phase = .message(Self.message(for: error), offersSettings: false)
+        }
+    }
+
+    /// Synchronous: sets the phase and starts the analysis task. Only the analysis itself is async.
+    private func beginReview(transcript: String) -> Task<Void, Never>? {
+        let trimmed = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            phase = .message("I did not catch anything. Try again and speak close to the phone.", offersSettings: false)
+            return nil
+        }
+        phase = .review
+        let review = review
+        let task = Task { await review.analyse(VoiceMealInput(transcript: trimmed)) }
+        analysisTask = task
+        return task
+    }
+
+    /// The capture ended on its own while listening: recognizer error, final result, interruption.
+    /// Runs synchronously on the main actor, so a Stop or cap in the same turn already sees the new phase.
+    private func captureEnded(_ end: VoiceMealCaptureEnd, generation mine: Int) {
+        guard mine == generation, phase == .listening else { return }
+        capTask?.cancel()
+        capTask = nil
+        switch end {
+        case let .failed(error):
+            capture.cancel()
+            phase = .message(Self.message(for: error), offersSettings: false)
+        case let .final(text):
+            phase = .transcribing
+            _ = beginReview(transcript: text)
+        }
+    }
+
+    @discardableResult private func startListening(locale: Locale, requireOnDevice: Bool) -> Bool {
+        let mine = generation
+        do {
+            try capture.start(
+                locale: locale,
+                requireOnDevice: requireOnDevice,
+                onPartial: { [weak self] text in
+                    guard let self, self.generation == mine, self.phase == .listening else { return }
+                    self.partialTranscript = text
+                },
+                onEnd: { [weak self] end in
+                    self?.captureEnded(end, generation: mine)
+                }
+            )
+        } catch {
+            phase = .message(Self.message(for: error), offersSettings: false)
+            return false
+        }
+        phase = .listening
+        capTask = Task { [weak self, maxDuration, sleep] in
+            try? await sleep(maxDuration)
+            guard !Task.isCancelled, let self, self.generation == mine else { return }
+            await self.finishRecording()
+        }
+        return true
+    }
+
+    private static func message(for error: Error) -> String {
+        let detail = (error as? LocalizedError)?.errorDescription ?? "Speech recognition failed."
+        return "\(detail) Nothing was changed."
+    }
+}

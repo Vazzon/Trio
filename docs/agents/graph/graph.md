@@ -4,7 +4,7 @@
 
 ```mermaid
 flowchart LR
-  voice_meal["voice-meal (7)"]
+  voice_meal["voice-meal (10)"]
   treatments["treatments (8)"]
   aps["aps (82)"]
   modules["modules (334)"]
