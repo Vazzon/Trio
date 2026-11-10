@@ -79,6 +79,8 @@ struct OpenAIMealParser: MealParser {
     The photo may add a food that is visible but not mentioned, only when it is clearly part of the meal, \
     may identify the brand or kind of a food, and may estimate amounts the person did not say \
     (then set `assumption`, so the item counts as an estimate). Never change an amount the person stated.
+    When only a photo is given (no words): identify the foods that are visible and estimate every amount, \
+    setting `assumption` on every item (e.g. "1 slice ≈ 40 g").
     Do not compute nutrition values.
     """
 

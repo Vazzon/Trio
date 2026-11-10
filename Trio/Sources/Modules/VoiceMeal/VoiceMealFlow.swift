@@ -161,10 +161,23 @@ extension VoiceMeal {
         phase = .idle
     }
 
-    /// Re-analyses the same transcript together with a prepared JPEG in one parser call. Spoken amounts win (prompt).
-    /// A failure takes the usual failed/no-rows path; the meal fields are not touched.
+    /// Photo-only entry: straight into review with just the prepared JPEG. No microphone, no speech permission.
+    /// Only from idle, so a second call on a running flow does nothing.
+    func beginPhotoOnly(_ jpeg: Data) {
+        guard phase == .idle else { return }
+        generation += 1
+        phase = .review
+        transcript = nil
+        let review = review
+        analysisTask?.cancel()
+        analysisTask = Task { await review.analyse(VoiceMealInput(transcript: nil, imageJPEG: jpeg)) }
+    }
+
+    /// Re-analyses the same transcript (nil for a photo-only meal) together with a prepared JPEG in one parser call.
+    /// Spoken amounts win (prompt). A failure takes the usual failed/no-rows path; the meal fields are not touched.
     func addPhoto(_ jpeg: Data) {
-        guard phase == .review, let transcript, review.canAddPhoto else { return }
+        guard phase == .review, review.canAddPhoto else { return }
+        let transcript = transcript
         let review = review
         analysisTask?.cancel()
         analysisTask = Task { await review.analyse(VoiceMealInput(transcript: transcript, imageJPEG: jpeg)) }

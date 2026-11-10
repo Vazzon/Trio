@@ -12,7 +12,6 @@ Say what you ate. Trio fills carbs, fat and protein on the meal entry screen. Yo
 
 - No automatic submit. The feature only fills fields; nothing reaches the loop until the user taps the existing confirm button.
 - No bolus advice beyond what the existing bolus calculator already shows.
-- No photo-only entry: a photo only adds to a spoken description (see Decisions 2026-11-10).
 - No on-device LLM in v1. The parser sits behind a protocol so one can slot in later.
 
 ## Flow
@@ -77,6 +76,8 @@ One week, every voice entry checked against a manual entry (label/weighed). **Ki
 - 2026-11-10 — Model: `gpt-6.1-terra` (official pricing $1 / $5 per 1M tokens in/out; tier between `gpt-6.1-sol` and `gpt-6-luna`). Key and model id verified against `/v1/models` (HTTP 200). Image input and JSON-schema output on this model: verify with the first live call.
 
 - 2026-11-10 — Photo (step 6) built now as a **boost to voice**, not after the validation week (user's call: voice with exact grams works on the phone). The review sheet offers "Add photo"; transcript + photo go to the parser in one call. Amounts the user said always win; the photo only identifies foods/brands and estimates amounts that were not said. A note tag marks photo-assisted entries so the validation week compares voice-only vs voice+photo. **Signal it does not work:** voice+photo entries miss the 20 % carb bar more often than voice-only.
+
+- 2026-11-10 — Photo-only entry added next to voice (user's call after testing voice+photo on the phone). The meal row offers "Describe meal" and "Photo"; photo-only sends just the image. Every amount is then a model estimate, so every row is marked as one. Note tags for the validation week: voice+photo `· foto`, photo-only `· tylko foto`. **Signal it does not work:** photo-only entries miss the 20 % carb bar in more than 1 of 10.
 
 ## Open questions
 

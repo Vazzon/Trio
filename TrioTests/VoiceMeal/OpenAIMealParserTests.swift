@@ -60,6 +60,15 @@ import Testing
         #expect(image["url"] as? String == "data:image/jpeg;base64,\(jpeg.base64EncodedString())")
     }
 
+    @Test("Photo-only request has just the image_url part; prompt covers the no-words case") func photoOnlyRequest() throws {
+        let request = try OpenAIMealParser(apiKey: Self.key)
+            .makeRequest(VoiceMealInput(transcript: nil, imageJPEG: Data([0xFF, 0xD8])))
+        let body = try Self.json(request)
+        let user = try #require((body["messages"] as? [[String: Any]])?.last?["content"] as? [[String: Any]])
+        #expect(user.map { $0["type"] as? String } == ["image_url"])
+        #expect(OpenAIMealParser.systemPrompt.contains("only a photo is given"))
+    }
+
     @Test(
         "Transcript + photo in one request: text and image_url parts, prompt carries the precedence rule"
     ) func transcriptAndPhoto() throws {

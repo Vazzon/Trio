@@ -47,6 +47,8 @@ enum VoiceMealPhoto {
 /// "Add photo" / "Replace photo": camera (when the device has one) or library. Cancelling changes nothing.
 struct VoiceMealPhotoButton: View {
     let hasPhoto: Bool
+    /// Replaces the "Add photo" / "Replace photo" label, e.g. the short "Photo" of the meal row.
+    var title: LocalizedStringKey?
     let onPhoto: (Data) -> Void
 
     @State private var choosing = false
@@ -58,7 +60,11 @@ struct VoiceMealPhotoButton: View {
         Button {
             choosing = true
         } label: {
-            Label(hasPhoto ? "Replace photo" : "Add photo", systemImage: "camera")
+            if let title {
+                Label(title, systemImage: "camera")
+            } else {
+                Label(hasPhoto ? "Replace photo" : "Add photo", systemImage: "camera")
+            }
         }
         .confirmationDialog("Photo of the meal", isPresented: $choosing) {
             if UIImagePickerController.isSourceTypeAvailable(.camera) {

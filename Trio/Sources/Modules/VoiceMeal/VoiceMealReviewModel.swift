@@ -14,7 +14,11 @@ struct VoiceMealReviewRow: Identifiable, Equatable {
     let nutrition: VoiceMealNutrition
     private let parsedIsEstimate: Bool
 
-    init(id: UUID = UUID(), item: ParsedFoodItem, nutrition: VoiceMealNutrition) {
+    /// Photo-only meals: no amount was spoken, so the row is an estimate whatever the model says.
+    private let forcedEstimate: Bool
+
+    init(id: UUID = UUID(), item: ParsedFoodItem, nutrition: VoiceMealNutrition, forceEstimate: Bool = false) {
+        forcedEstimate = forceEstimate
         self.id = id
         name = [item.name, item.brand].compactMap { $0 }.joined(separator: " ")
         grams = item.gramsEstimate
@@ -27,7 +31,7 @@ struct VoiceMealReviewRow: Identifiable, Equatable {
     }
 
     var macros: VoiceMealMacros { nutrition.per100g.scaled(toGrams: grams) }
-    var isEstimate: Bool { parsedIsEstimate || nutrition.source == .llmEstimate }
+    var isEstimate: Bool { forcedEstimate || parsedIsEstimate || nutrition.source == .llmEstimate }
 
     /// "2 sztuki"
     var spokenEcho: String { "\(Self.format(quantity)) \(unit)" }
@@ -85,9 +89,11 @@ enum VoiceMealReviewPhase: Equatable {
     var canUse: Bool { phase == .ready && rows.contains { $0.grams > 0 } }
 
     var usesPhoto: Bool { input?.imageJPEG != nil }
-    /// A photo boosts a spoken meal, so it needs a transcript, and a finished (ready or failed) analysis.
+    var isPhotoOnly: Bool { input?.isPhotoOnly ?? false }
+    /// A photo boosts a spoken meal (needs a transcript) or replaces the photo of a photo-only meal,
+    /// and needs a finished (ready or failed) analysis.
     var canAddPhoto: Bool {
-        guard let text = input?.transcript?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return false }
+        guard let input, !input.isEmpty else { return false }
         switch phase {
         case .failed,
              .ready: return true
@@ -112,7 +118,7 @@ enum VoiceMealReviewPhase: Equatable {
                 try Self.validate(item)
                 let nutrition = try await lookup.nutrition(for: item)
                 try Self.validate(nutrition)
-                built.append(VoiceMealReviewRow(item: item, nutrition: nutrition))
+                built.append(VoiceMealReviewRow(item: item, nutrition: nutrition, forceEstimate: input.isPhotoOnly))
             }
             guard mine == generation else { return }
             rows = built
@@ -163,13 +169,15 @@ enum VoiceMealReviewPhase: Equatable {
         target.carbs = carbs
         target.fat = fat
         target.protein = protein
-        let tagged = usesPhoto ? "\(list)\(Self.photoTag)" : list
+        let tag = isPhotoOnly ? Self.photoOnlyTag : (usesPhoto ? Self.photoTag : "")
+        let tagged = "\(list)\(tag)"
         target.note = target.note.isEmpty ? tagged : "\(target.note) · \(tagged)"
         return true
     }
 
     /// Marks photo-assisted entries so the validation week can tell them from voice-only ones.
     nonisolated static let photoTag = " · foto"
+    nonisolated static let photoOnlyTag = " · tylko foto"
 
     /// nil for NaN, infinity or values too large to be grams.
     nonisolated static func wholeGrams(_ value: Double) -> Decimal? {

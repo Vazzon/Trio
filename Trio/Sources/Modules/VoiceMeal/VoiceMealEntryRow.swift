@@ -17,18 +17,32 @@ struct VoiceMealEntryRow: View {
     /// Built on the tap, so a hidden or unused row never allocates a flow.
     @State private var presentation: VoiceMealPresentation?
 
+    /// One presentation at a time: the old flow is torn down before a new one opens.
+    private func present() -> VoiceMealPresentation {
+        presentation?.flow.cancel()
+        let next = VoiceMealPresentation(flow: VoiceMealFlow.live())
+        presentation = next
+        return next
+    }
+
     var body: some View {
         if let settings = resolver.resolve(SettingsManager.self)?.settings,
            VoiceMeal.isAvailable(settings: settings)
         {
-            Button {
-                presentation?.flow.cancel()
-                let next = VoiceMealPresentation(flow: VoiceMealFlow.live())
-                presentation = next
-                Task { await next.flow.begin() }
-            } label: {
-                Label("Describe meal", systemImage: "mic")
+            HStack {
+                Button {
+                    let next = present()
+                    Task { await next.flow.begin() }
+                } label: {
+                    Label("Describe meal", systemImage: "mic")
+                }
+                Spacer()
+                // Picker cancel never reaches `onPhoto`, so no sheet opens.
+                VoiceMealPhotoButton(hasPhoto: false, title: "Photo") { jpeg in
+                    present().flow.beginPhotoOnly(jpeg)
+                }
             }
+            .buttonStyle(.borderless)
             .sheet(item: $presentation) { current in
                 VoiceMealSheet(flow: current.flow) {
                     if current.flow.use(on: state) { presentation = nil }

@@ -8,6 +8,11 @@ struct VoiceMealInput: Equatable {
     var isEmpty: Bool {
         (transcript?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true) && imageJPEG == nil
     }
+
+    /// A photo and no words: every amount is then a model estimate.
+    var isPhotoOnly: Bool {
+        imageJPEG != nil && (transcript?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+    }
 }
 
 /// One food the parser recognised. Grams are what the macros get scaled by.

@@ -353,6 +353,94 @@ enum ReviewFixtures {
         #expect(other.note == "obiad · Jajka 2 sztuki (100 g) · foto")
     }
 
+    @Test(
+        "Photo-only: every row is an estimate even with no assumption and high confidence; tag ' · tylko foto'"
+    ) func photoOnlyEstimatesAndTag() async {
+        let model = VoiceMealReviewModel(
+            parser: FakeMealParser(result: .success([ReviewFixtures.item("Jajka", quantity: 2, unit: "sztuki")])),
+            lookup: FakeNutritionLookup()
+        )
+        await model.analyse(VoiceMealInput(transcript: nil, imageJPEG: Data([0xFF, 0xD8])))
+        #expect(model.isPhotoOnly)
+        #expect(model.rows.allSatisfy { $0.isEstimate })
+        #expect(model.containsEstimates)
+        let target = FakeFillTarget()
+        #expect(model.use(on: target))
+        #expect(target.note == "Jajka 2 sztuki (100 g) · tylko foto")
+        // Blank words count as no words.
+        await model.analyse(VoiceMealInput(transcript: "  ", imageJPEG: Data([0xFF, 0xD8])))
+        #expect(model.isPhotoOnly)
+    }
+
+    @Test("Voice, then add photo: note ends with ' · foto'") func voiceThenPhoto() async {
+        let model = VoiceMealReviewModel(
+            parser: FakeMealParser(result: .success([ReviewFixtures.item("Jajka", quantity: 2, unit: "sztuki")])),
+            lookup: FakeNutritionLookup()
+        )
+        await model.analyse(VoiceMealInput(transcript: "dwa jajka"))
+        await model.analyse(VoiceMealInput(transcript: "dwa jajka", imageJPEG: Data([1])))
+        #expect(!model.isPhotoOnly)
+        let target = FakeFillTarget()
+        #expect(model.use(on: target))
+        #expect(target.note.hasSuffix(" · foto"))
+        #expect(!target.note.hasSuffix("tylko foto"))
+    }
+
+    @Test("Voice, photo, replace photo: still ' · foto', never 'tylko foto'") func voiceReplacePhoto() async {
+        let model = VoiceMealReviewModel(
+            parser: FakeMealParser(result: .success([ReviewFixtures.item("Jajka")])),
+            lookup: FakeNutritionLookup()
+        )
+        await model.analyse(VoiceMealInput(transcript: "jajka"))
+        await model.analyse(VoiceMealInput(transcript: "jajka", imageJPEG: Data([1])))
+        await model.analyse(VoiceMealInput(transcript: "jajka", imageJPEG: Data([2])))
+        let target = FakeFillTarget()
+        #expect(model.use(on: target))
+        #expect(target.note.hasSuffix(" · foto"))
+        #expect(!target.note.contains("tylko"))
+    }
+
+    @Test(
+        "Photo-only: after editing grams and removing a row every remaining row is still an estimate"
+    ) func photoOnlyEditsKeepEstimates() async throws {
+        let model = VoiceMealReviewModel(
+            parser: FakeMealParser(result: .success([
+                ReviewFixtures.item("A"),
+                ReviewFixtures.item("B"),
+                ReviewFixtures.item("C")
+            ])),
+            lookup: FakeNutritionLookup()
+        )
+        await model.analyse(VoiceMealInput(transcript: nil, imageJPEG: Data([1])))
+        let first = try #require(model.rows.first)
+        let last = try #require(model.rows.last)
+        #expect(model.setGrams(42, for: first.id))
+        model.remove(last.id)
+        #expect(model.rows.count == 2)
+        #expect(model.rows.allSatisfy { $0.isEstimate })
+        #expect(model.containsEstimates)
+    }
+
+    @Test("Voice, then a photo that fails: no rows, Use refused") func voiceThenFailingPhoto() async {
+        let model = VoiceMealReviewModel(parser: PhotoFailingParser(), lookup: FakeNutritionLookup())
+        await model.analyse(VoiceMealInput(transcript: "x"))
+        #expect(model.canUse)
+        await model.analyse(VoiceMealInput(transcript: "x", imageJPEG: Data([1])))
+        #expect(model.rows.isEmpty)
+        let target = FakeFillTarget()
+        #expect(!model.use(on: target))
+    }
+
+    @Test("Voice-only rows are not forced to estimates") func voiceOnlyNotForced() async {
+        let model = VoiceMealReviewModel(
+            parser: FakeMealParser(result: .success([ReviewFixtures.item("Jajka")])),
+            lookup: FakeNutritionLookup()
+        )
+        await model.analyse(VoiceMealInput(transcript: "x"))
+        #expect(!model.isPhotoOnly)
+        #expect(!model.containsEstimates)
+    }
+
     @Test("Photo analysis failing after a ready voice review: no rows, no Use, target untouched") func photoFailureAfterReady() async {
         let model = await ReviewFixtures.model([ReviewFixtures.item("Jajka")])
         #expect(model.canUse)

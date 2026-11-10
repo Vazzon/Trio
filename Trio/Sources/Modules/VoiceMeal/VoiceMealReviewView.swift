@@ -115,8 +115,13 @@ private struct VoiceMealReviewRowView: View {
                     .textFieldStyle(.roundedBorder)
                 Text("g").foregroundStyle(.secondary)
             }
-            Text("You said: \(row.spokenEcho) · confidence \(VoiceMealReviewRow.wholeString(row.confidence * 100)) %")
-                .font(.footnote).foregroundStyle(.secondary)
+            let confidence = VoiceMealReviewRow.wholeString(row.confidence * 100)
+            Text(
+                model.isPhotoOnly
+                    ? "Estimated from photo · confidence \(confidence) %"
+                    : "You said: \(row.spokenEcho) · confidence \(confidence) %"
+            )
+            .font(.footnote).foregroundStyle(.secondary)
             let macros = row.macros
             Text(
                 "Carbs \(VoiceMealReviewRow.wholeString(macros.carbs)) g · Fat \(VoiceMealReviewRow.wholeString(macros.fat)) g · Protein \(VoiceMealReviewRow.wholeString(macros.protein)) g"

@@ -22,7 +22,10 @@ import Testing
     var isWaitingForAccess: Bool { accessWaiter != nil }
     var isWaitingForStop: Bool { stopWaiter != nil }
 
+    private(set) var accessCalls = 0
+
     func requestAccess() async -> VoiceMealCaptureAccess {
+        accessCalls += 1
         if holdAccess { await withCheckedContinuation { accessWaiter = $0 } }
         return access
     }
@@ -158,6 +161,55 @@ private final class FakeTarget: VoiceMealFillTarget {
         let target = FakeTarget()
         #expect(flow.use(on: target))
         #expect(target.note.hasSuffix(" · foto"))
+    }
+
+    @Test("Photo-only: review ready from the image alone, no capture or permission calls") func photoOnly() async {
+        let flow = makeFlow()
+        let jpeg = Data([0xFF, 0xD8, 0xFF])
+        flow.beginPhotoOnly(jpeg)
+        #expect(flow.phase == .review)
+        await waitUntil { flow.review.phase == .ready }
+        #expect(parser.inputs == [VoiceMealInput(transcript: nil, imageJPEG: jpeg)])
+        #expect(capture.accessCalls == 0)
+        #expect(capture.startCalls.isEmpty)
+        #expect(capture.stopCalls == 0)
+        #expect(flow.review.rows.allSatisfy { $0.isEstimate })
+        #expect(flow.review.containsEstimates)
+        let target = FakeTarget()
+        #expect(flow.use(on: target))
+        #expect(target.note.hasSuffix(" · tylko foto"))
+    }
+
+    @Test("Photo-only: replacing the photo re-analyses the image only") func photoOnlyReplace() async {
+        let flow = makeFlow()
+        flow.beginPhotoOnly(Data([1]))
+        await waitUntil { flow.review.phase == .ready }
+        let second = Data([2])
+        flow.addPhoto(second)
+        await waitUntil { parser.calls == 2 && flow.review.phase == .ready }
+        #expect(parser.inputs.last == VoiceMealInput(transcript: nil, imageJPEG: second))
+    }
+
+    @Test("Photo-only: a second begin on a running flow does nothing") func photoOnlyTwice() async {
+        let flow = makeFlow()
+        flow.beginPhotoOnly(Data([1]))
+        flow.beginPhotoOnly(Data([2]))
+        await waitUntil { flow.review.phase == .ready }
+        #expect(parser.calls == 1)
+    }
+
+    @Test("Photo-only parser failure: failed, no rows, fields untouched") func photoOnlyFailure() async {
+        let model = VoiceMealReviewModel(
+            parser: FakeMealParser(result: .failure(MealParserError.invalidResponse)),
+            lookup: FakeLookup()
+        )
+        let flow = VoiceMealFlow(capture: capture, review: model, defaults: defaults, preferredLanguages: ["pl-PL"])
+        flow.beginPhotoOnly(Data([1]))
+        await waitUntil { if case .failed = model.phase { return true } else { return false } }
+        #expect(model.rows.isEmpty)
+        let target = FakeTarget()
+        #expect(!flow.use(on: target))
+        #expect(target.untouched)
     }
 
     @Test("Photo without a finished review does nothing") func photoBeforeReview() async {
