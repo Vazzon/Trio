@@ -29,11 +29,11 @@ Say what you ate. Trio fills carbs, fat and protein on the meal entry screen. Yo
 | Component | Responsibility | Notes |
 |---|---|---|
 | `VoiceMealCapture` | mic permission, record, transcript | `NSMicrophoneUsageDescription`, `NSSpeechRecognitionUsageDescription` in Info.plist |
-| `MealParser` (protocol) | transcript → `[ParsedFoodItem]` | v1 impl: `ClaudeMealParser` |
-| `ClaudeMealParser` | one Messages API call, tool use with a JSON schema forcing the output shape | default model `claude-haiku-5-5` (latency), configurable |
+| `MealParser` (protocol) | transcript and/or photo → `[ParsedFoodItem]` | v1 impl: `OpenAIMealParser` |
+| `OpenAIMealParser` | one OpenAI REST call over `URLSession` (no SDK), JSON-schema structured output, image input for photos | model id in one constant; pick at build time |
 | `NutritionLookup` | item → macros per 100 g → scaled to amount | Open Food Facts search API first, then LLM estimate |
 | `VoiceMealReviewView` | per-item review + totals | the safety surface — see below |
-| Settings | toggle (off by default), API key, model | key stored in `Keychain` (already registered in `StorageAssembly`) |
+| Settings | toggle (off by default) | no key field: the key is baked in at build time (see Decisions) |
 
 `ParsedFoodItem`: `name`, `brand?`, `quantity`, `unit` (g, ml, piece, tbsp, tsp, slice, plate…), `grams_estimate`, `confidence` (0–1), `assumption?` (e.g. "medium egg ≈ 50 g").
 
@@ -50,7 +50,7 @@ Macro source badge per item: `OFF` (product match), `OFF generic`, `LLM estimate
 ## Privacy
 
 - Only the transcript text leaves the phone (to the LLM provider and to Open Food Facts). No glucose, IOB, settings or identifiers are sent.
-- Settings screen states this in one sentence before the key field.
+- Settings screen states this in one sentence next to the toggle.
 
 ## Upstream reality
 
@@ -71,6 +71,9 @@ One week, every voice entry checked against a manual entry (label/weighed). **Ki
 ## Decisions
 
 - 2026-11-09 — Portions without grams ("talerz makaronu"): the LLM estimates `grams_estimate`, states the assumption in `assumption`, and the row is marked as an estimate (same treatment as `LLM estimate`). No forced size picker.
+
+- 2026-11-10 — LLM provider: **OpenAI**, called directly over `URLSession`. No SDK: OpenAI ships no official Swift SDK, and a community package is code from people we cannot vet in an app that doses insulin. Trio's own network code (`NightscoutAPI`) is plain `URLSession` too; no Alamofire in the project.
+- 2026-11-10 — API key: never in git (the fork `Vazzon/Trio` is public). Locally in the gitignored `ConfigOverride.xcconfig` as `OPENAI_API_KEY`; on GitHub as the repo secret `OPENAI_API_KEY`, appended to `ConfigOverride.xcconfig` by `build_trio.yml` (it already writes that file). `Info.plist` maps `$(OPENAI_API_KEY)`, the app reads it from the bundle. Single user for now; a spending limit on the OpenAI project caps the damage if the key is pulled out of the IPA.
 
 ## Open questions
 
