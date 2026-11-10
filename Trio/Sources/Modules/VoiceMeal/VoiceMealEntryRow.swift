@@ -1,4 +1,5 @@
 import SwiftUI
+import Swinject
 import UIKit
 
 /// The mic row in the meal section. Renders nothing unless the feature is enabled and a key is bundled.
@@ -10,11 +11,16 @@ private struct VoiceMealPresentation: Identifiable {
 
 struct VoiceMealEntryRow: View {
     let state: Treatments.StateModel
+    /// Resolved here, not via `state.settings`: that `@Injected` property is still nil on the first render
+    /// of the meal section (crash 2026-11-10). No force unwrap on the dosing screen — no manager, no row.
+    let resolver: Resolver
     /// Built on the tap, so a hidden or unused row never allocates a flow.
     @State private var presentation: VoiceMealPresentation?
 
     var body: some View {
-        if VoiceMeal.isAvailable(settings: state.settings.settings) {
+        if let settings = resolver.resolve(SettingsManager.self)?.settings,
+           VoiceMeal.isAvailable(settings: settings)
+        {
             Button {
                 presentation?.flow.cancel()
                 let next = VoiceMealPresentation(flow: VoiceMealFlow.live())

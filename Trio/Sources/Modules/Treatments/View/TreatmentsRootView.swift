@@ -356,7 +356,7 @@ extension Treatments {
                             Section {
                                 carbsTextField()
                                     .id(FocusedField.carbs)
-                                VoiceMealEntryRow(state: state)
+                                VoiceMealEntryRow(state: state, resolver: resolver)
 
                                 if state.useFPUconversion {
                                     proteinAndFat()

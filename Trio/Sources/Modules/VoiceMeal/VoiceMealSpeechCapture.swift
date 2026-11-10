@@ -79,6 +79,7 @@ struct VoiceMealSessionGate {
     private var sessionActive = false
     private var stopping = false
     private var latest = ""
+    private var transcript = VoiceMealTranscript()
     private var onPartial: ((String) -> Void)?
     private var onEnd: (@MainActor(VoiceMealCaptureEnd) -> Void)?
     private var continuation: CheckedContinuation<String, Error>?
@@ -170,11 +171,11 @@ struct VoiceMealSessionGate {
 
     // MARK: - Internals
 
-    private func handle(token: Int, text: String?, isFinal: Bool, failed: Bool) {
+    private func handle(token: Int, text: String?, utteranceEnded: Bool, isFinal: Bool, failed: Bool) {
         guard gate.accepts(token), task != nil else { return }
         if let text, !text.isEmpty {
-            latest = text
-            onPartial?(text)
+            latest = transcript.update(text, utteranceEnded: utteranceEnded)
+            onPartial?(latest)
         }
         guard isFinal || failed else { return }
         if stopping {
@@ -232,6 +233,7 @@ struct VoiceMealSessionGate {
         onEnd = nil
         stopping = false
         latest = ""
+        transcript = VoiceMealTranscript()
     }
 
     // The tap, the recognizer callback and the notifications run on other threads: build them outside the main-actor context.
@@ -252,9 +254,11 @@ struct VoiceMealSessionGate {
         { [weak owner] result, error in
             let text = result?.bestTranscription.formattedString
             let isFinal = result?.isFinal ?? false
+            // Set on the last result of an utterance: after a pause the recognizer starts a new segment.
+            let utteranceEnded = result?.speechRecognitionMetadata != nil
             let failed = error != nil
             Task { @MainActor in
-                owner?.handle(token: token, text: text, isFinal: isFinal, failed: failed)
+                owner?.handle(token: token, text: text, utteranceEnded: utteranceEnded, isFinal: isFinal, failed: failed)
             }
         }
     }
@@ -284,5 +288,44 @@ struct VoiceMealSessionGate {
         await withCheckedContinuation { continuation in
             SFSpeechRecognizer.requestAuthorization { continuation.resume(returning: $0 == .authorized) }
         }
+    }
+}
+
+/// Joins recognizer segments. After a pause `bestTranscription` restarts with only the new words
+/// (bug 2026-11-10: the second sentence overwrote the first). Finished segments are kept and the
+/// running one is appended.
+struct VoiceMealTranscript: Equatable {
+    private(set) var committed = ""
+    private(set) var current = ""
+    /// The segment just committed: a recognizer may repeat it as the next (final) result.
+    private var lastSegment = ""
+
+    var text: String { [committed, current].filter { !$0.isEmpty }.joined(separator: " ") }
+
+    /// `utteranceEnded`: the recognizer marked this result as the end of a segment.
+    /// Without that mark, a shorter result that starts with a different word is a new segment too.
+    mutating func update(_ newText: String, utteranceEnded: Bool) -> String {
+        if current.isEmpty, newText == lastSegment { return text }
+        if !current.isEmpty, Self.startsNewSegment(previous: current, next: newText) {
+            committed = text
+        }
+        current = newText
+        let full = text
+        if utteranceEnded {
+            committed = full
+            lastSegment = newText
+            current = ""
+        }
+        return full
+    }
+
+    static func startsNewSegment(previous: String, next: String) -> Bool {
+        guard next.count < previous.count else { return false }
+        return firstWord(previous) != firstWord(next)
+    }
+
+    private static func firstWord(_ text: String) -> String {
+        text.split(whereSeparator: { $0.isWhitespace }).first
+            .map { $0.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil) } ?? ""
     }
 }
