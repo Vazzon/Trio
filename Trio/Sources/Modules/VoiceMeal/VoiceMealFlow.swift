@@ -25,20 +25,13 @@ extension VoiceMeal {
 
     static let serverRecognitionConsentKey = "VoiceMeal.serverRecognitionConsent"
 
-    /// The single place the app picks its nutrition lookup. Step 5 swaps this line.
+    /// The single place the app picks its nutrition lookup: cache, then Open Food Facts, then an LLM estimate.
     static func makeNutritionLookup() -> any NutritionLookup {
-        VoiceMealUnavailableLookup()
-    }
-}
-
-/// Stand-in until the real lookup lands: every analysis ends in a clear message and no rows.
-struct VoiceMealUnavailableLookup: NutritionLookup {
-    struct Unavailable: LocalizedError {
-        var errorDescription: String? { "Nutrition lookup is not available in this build yet." }
-    }
-
-    func nutrition(for _: ParsedFoodItem) async throws -> VoiceMealNutrition {
-        throw Unavailable()
+        VoiceMealNutritionLookupChain(
+            cache: VoiceMealNutritionCache.shared,
+            off: VoiceMealOpenFoodFactsLookup(),
+            llm: VoiceMealOpenAINutritionEstimator()
+        )
     }
 }
 

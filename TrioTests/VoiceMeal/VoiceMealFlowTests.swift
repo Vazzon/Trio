@@ -109,18 +109,6 @@ private final class FakeTarget: VoiceMealFillTarget {
     ) {
         #expect(VoiceMeal.recognitionPlan(supportsOnDevice: onDevice, storedConsent: stored) == expected)
     }
-
-    @Test("Default lookup fails with the build message") func unavailableLookup() async {
-        let item = ParsedFoodItem(
-            name: "x", brand: nil, quantity: 1, unit: "g", gramsEstimate: 1, confidence: 1, assumption: nil
-        )
-        do {
-            _ = try await VoiceMeal.makeNutritionLookup().nutrition(for: item)
-            Issue.record("expected a throw")
-        } catch {
-            #expect(error.localizedDescription == "Nutrition lookup is not available in this build yet.")
-        }
-    }
 }
 
 @MainActor @Suite("Voice meal flow") struct VoiceMealFlowTests {

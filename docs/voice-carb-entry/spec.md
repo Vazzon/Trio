@@ -78,7 +78,7 @@ One week, every voice entry checked against a manual entry (label/weighed). **Ki
 
 ## Open questions
 
-1. Open Food Facts coverage for Polish products — is search good enough, or do we need the barcode as a fallback? Probe 2026-11-09: 1/5 answered ("chleb żytni razowy" → match), 4/5 HTTP 503 from `cgi/search.pl` on retry. Coverage still unknown; search reliability is itself a risk → cache hits locally and plan a second source. Fitatu has good Polish data per the user; whether it has a usable API is unverified.
+1. Open Food Facts coverage for Polish products — is search good enough, or do we need the barcode as a fallback? Probe 2026-11-09: 1/5 answered ("chleb żytni razowy" → match), 4/5 HTTP 503 from `cgi/search.pl` on retry. Coverage still unknown; search reliability is itself a risk → cache hits locally and plan a second source. Probe 2026-11-10 (5 queries each): `cgi/search.pl` 3/5 answered (one 503, one timeout), search-a-licious `search.openfoodfacts.org/search` 5/5 in under 0.3 s, so step 5 uses search-a-licious with one retry and an LLM fallback (`.orchestrator/artifacts/STEP-5/off-probe.md`). Fitatu has good Polish data per the user; whether it has a usable API is unverified.
 
 ## Resolved
 

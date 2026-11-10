@@ -14,6 +14,14 @@ struct VoiceMealMacros: Equatable {
         return VoiceMealMacros(carbs: carbs * factor, fat: fat * factor, protein: protein * factor)
     }
 
+    /// Finite, within 0...maxMacroPer100g each, and a plausible sum. Anything else is rejected, never clamped.
+    var isPlausible: Bool {
+        for value in [carbs, fat, protein] {
+            guard value.isFinite, value >= 0, value <= VoiceMeal.maxMacroPer100g else { return false }
+        }
+        return carbs + fat + protein <= VoiceMeal.maxMacroSumPer100g
+    }
+
     static func + (lhs: VoiceMealMacros, rhs: VoiceMealMacros) -> VoiceMealMacros {
         VoiceMealMacros(
             carbs: lhs.carbs + rhs.carbs,
@@ -42,7 +50,6 @@ struct VoiceMealNutrition: Equatable {
     var source: VoiceMealMacroSource
 }
 
-/// Real implementation arrives in step 5.
 protocol NutritionLookup {
     func nutrition(for item: ParsedFoodItem) async throws -> VoiceMealNutrition
 }

@@ -10,6 +10,9 @@
         "Trio/Sources/Modules/VoiceMeal/VoiceMealEntryRow.swift",
         "Trio/Sources/Modules/VoiceMeal/VoiceMealFlow.swift",
         "Trio/Sources/Modules/VoiceMeal/VoiceMealNutrition.swift",
+        "Trio/Sources/Modules/VoiceMeal/VoiceMealNutritionLookup.swift",
+        "Trio/Sources/Modules/VoiceMeal/VoiceMealOpenAINutritionEstimator.swift",
+        "Trio/Sources/Modules/VoiceMeal/VoiceMealOpenFoodFacts.swift",
         "Trio/Sources/Modules/VoiceMeal/VoiceMealReviewModel.swift",
         "Trio/Sources/Modules/VoiceMeal/VoiceMealReviewView.swift",
         "Trio/Sources/Modules/VoiceMeal/VoiceMealSettingsView.swift",
@@ -930,6 +933,6 @@
     "docs/agents/architecture.md": "9392df2af4ca7ede",
     "docs/agents/extensions.md": "634421b164f82fd5",
     "docs/agents/treatments.md": "e7d2d8384e7ef162",
-    "docs/agents/voice-meal.md": "6f51fae7bb6df8b5"
+    "docs/agents/voice-meal.md": "971c0d6533a25d33"
   }
 }

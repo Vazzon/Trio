@@ -93,6 +93,7 @@ enum VoiceMealReviewPhase: Equatable {
             guard !items.isEmpty else { throw MealParserError.invalidResponse }
             var built: [VoiceMealReviewRow] = []
             for item in items {
+                try Task.checkCancellation()
                 try Self.validate(item)
                 let nutrition = try await lookup.nutrition(for: item)
                 try Self.validate(nutrition)
@@ -104,7 +105,7 @@ enum VoiceMealReviewPhase: Equatable {
         } catch {
             guard mine == generation else { return }
             rows = []
-            phase = .failed(error.localizedDescription)
+            phase = error is CancellationError ? .idle : .failed(error.localizedDescription)
         }
     }
 
@@ -170,15 +171,7 @@ enum VoiceMealReviewPhase: Equatable {
     }
 
     private static func validate(_ nutrition: VoiceMealNutrition) throws {
-        let m = nutrition.per100g
-        for value in [m.carbs, m.fat, m.protein] {
-            guard value.isFinite, value >= 0, value <= VoiceMeal.maxMacroPer100g else {
-                throw MealParserError.implausible("nutrition values")
-            }
-        }
-        guard m.carbs + m.fat + m.protein <= VoiceMeal.maxMacroSumPer100g else {
-            throw MealParserError.implausible("nutrition values")
-        }
+        guard nutrition.per100g.isPlausible else { throw MealParserError.implausible("nutrition values") }
     }
 }
 
