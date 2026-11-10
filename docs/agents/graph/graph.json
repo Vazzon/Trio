@@ -1,6 +1,16 @@
 {
   "version": 1,
   "areas": {
+    "voice-meal": {
+      "doc": "docs/agents/voice-meal.md",
+      "files": [
+        "Trio/Sources/Modules/VoiceMeal/MealParser.swift",
+        "Trio/Sources/Modules/VoiceMeal/OpenAIMealParser.swift",
+        "Trio/Sources/Modules/VoiceMeal/VoiceMeal.swift"
+      ],
+      "deps": [],
+      "external": []
+    },
     "treatments": {
       "doc": "docs/agents/treatments.md",
       "files": [
@@ -910,8 +920,9 @@
   "docs": {
     "docs/agents/app.md": "cadfb5a2a9e50726",
     "docs/agents/aps.md": "381d0a73d403ba13",
-    "docs/agents/architecture.md": "53af8143f97211b6",
+    "docs/agents/architecture.md": "9392df2af4ca7ede",
     "docs/agents/extensions.md": "634421b164f82fd5",
-    "docs/agents/treatments.md": "0d03d2c0aa9ab71a"
+    "docs/agents/treatments.md": "0d03d2c0aa9ab71a",
+    "docs/agents/voice-meal.md": "724c94dcd9a07143"
   }
 }
