@@ -7,6 +7,7 @@
         "Trio/Sources/Modules/VoiceMeal/MealParser.swift",
         "Trio/Sources/Modules/VoiceMeal/OpenAIMealParser.swift",
         "Trio/Sources/Modules/VoiceMeal/VoiceMeal.swift",
+        "Trio/Sources/Modules/VoiceMeal/VoiceMealDualRecognition.swift",
         "Trio/Sources/Modules/VoiceMeal/VoiceMealEntryRow.swift",
         "Trio/Sources/Modules/VoiceMeal/VoiceMealFlow.swift",
         "Trio/Sources/Modules/VoiceMeal/VoiceMealNutrition.swift",
@@ -934,6 +935,6 @@
     "docs/agents/architecture.md": "9392df2af4ca7ede",
     "docs/agents/extensions.md": "634421b164f82fd5",
     "docs/agents/treatments.md": "fac1e42b88e95b81",
-    "docs/agents/voice-meal.md": "bf7b968ae72f3fad"
+    "docs/agents/voice-meal.md": "cef0513ef304a634"
   }
 }

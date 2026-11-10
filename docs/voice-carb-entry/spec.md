@@ -79,6 +79,8 @@ One week, every voice entry checked against a manual entry (label/weighed). **Ki
 
 - 2026-11-10 — Photo-only entry added next to voice (user's call after testing voice+photo on the phone). The meal row offers "Describe meal" and "Photo"; photo-only sends just the image. Every amount is then a model estimate, so every row is marked as one. Note tags for the validation week: voice+photo `· foto`, photo-only `· tylko foto`. **Signal it does not work:** photo-only entries miss the 20 % carb bar in more than 1 of 10.
 
+- 2026-11-10 — **Fork-only.** Upstream rejects any LLM that guides dosing (#888, #953, #1675; see `docs/analysis/upstream-pr/2026-11-10_upstream-ai-policy.md`). The feature stays on this fork as a personal, own-risk feature. The kill signal of the validation week still applies. Revisit upstream only for an LLM-free slice (Open Food Facts as a service integration, #268).
+
 ## Open questions
 
 1. Open Food Facts coverage for Polish products — is search good enough, or do we need the barcode as a fallback? Probe 2026-11-09: 1/5 answered ("chleb żytni razowy" → match), 4/5 HTTP 503 from `cgi/search.pl` on retry. Coverage still unknown; search reliability is itself a risk → cache hits locally and plan a second source. Probe 2026-11-10 (5 queries each): `cgi/search.pl` 3/5 answered (one 503, one timeout), search-a-licious `search.openfoodfacts.org/search` 5/5 in under 0.3 s, so step 5 uses search-a-licious with one retry and an LLM fallback (`.orchestrator/artifacts/STEP-5/off-probe.md`). Fitatu has good Polish data per the user; whether it has a usable API is unverified.

@@ -52,10 +52,13 @@ struct VoiceMealSessionGate {
     /// A recognizer exists for the locale and is available right now (checked before any consent question).
     func isRecognizerAvailable(for locale: Locale) -> Bool
     func supportsOnDeviceRecognition(for locale: Locale) -> Bool
-    /// Starts listening. `onPartial` receives the running transcript; `onEnd` fires once if the capture
-    /// ends by itself (recognizer error or final result, audio interruption, route/config change).
+    /// Starts listening. `onPartial` receives the running transcript of `locale`; `onEnd` fires once if the
+    /// capture ends by itself (recognizer error or final result, audio interruption, route/config change).
+    /// `alsoLocale`: a second on-device recognizer on the same audio (only with `requireOnDevice`); after Stop
+    /// the better transcript of the two is returned. If it cannot run, the capture continues with `locale` only.
     func start(
         locale: Locale,
+        alsoLocale: Locale?,
         requireOnDevice: Bool,
         onPartial: @escaping (String) -> Void,
         onEnd: @escaping @MainActor(VoiceMealCaptureEnd) -> Void
@@ -66,20 +69,54 @@ struct VoiceMealSessionGate {
     func cancel()
 }
 
-/// AVAudioEngine tap → SFSpeechAudioBufferRecognitionRequest. Audio stays in memory; nothing is written to disk.
+/// The buffers of one tap go to every request in here. Dropping a request takes it out under the lock, and
+/// appends run under the same lock, so the audio thread never appends to a request that was just dropped.
+private final class VoiceMealRequestSink: @unchecked Sendable {
+    private let lock = NSLock()
+    private var requests: [Int: SFSpeechAudioBufferRecognitionRequest] = [:]
+
+    func add(_ request: SFSpeechAudioBufferRecognitionRequest, channel: Int) {
+        lock.lock()
+        requests[channel] = request
+        lock.unlock()
+    }
+
+    func remove(channel: Int) -> SFSpeechAudioBufferRecognitionRequest? {
+        lock.lock()
+        defer { lock.unlock() }
+        return requests.removeValue(forKey: channel)
+    }
+
+    /// Appends while holding the lock: `remove` (and the cancel after it) cannot interleave with an append.
+    func append(_ buffer: AVAudioPCMBuffer) {
+        lock.lock()
+        requests.values.forEach { $0.append(buffer) }
+        lock.unlock()
+    }
+
+    func endAudio() {
+        lock.lock()
+        let current = Array(requests.values)
+        lock.unlock()
+        current.forEach { $0.endAudio() }
+    }
+}
+
+/// AVAudioEngine tap → one or two SFSpeechAudioBufferRecognitionRequests. Audio stays in memory; nothing is written to disk.
 @MainActor final class VoiceMealSpeechCapture: VoiceMealSpeechCapturing {
-    /// After `endAudio` the recognizer gets this long to deliver the final result, then the last partial is used.
+    /// After `endAudio` the recognizers get this long to deliver the final result, then the last partials are used.
     static let finalizeTimeout: Duration = .seconds(4)
 
     private var engine: AVAudioEngine?
-    private var request: SFSpeechAudioBufferRecognitionRequest?
-    private var task: SFSpeechRecognitionTask?
+    private var sink: VoiceMealRequestSink?
+    /// Channel 0 = app language, channel 1 = the second on-device recognizer.
+    private var tasks: [Int: SFSpeechRecognitionTask] = [:]
+    private var recognizers: [SFSpeechRecognizer] = []
+    private var collector: VoiceMealDualCollector?
     private var gate = VoiceMealSessionGate()
     private var tapInstalled = false
     private var sessionActive = false
     private var stopping = false
-    private var latest = ""
-    private var transcript = VoiceMealTranscript()
     private var onPartial: ((String) -> Void)?
     private var onEnd: (@MainActor(VoiceMealCaptureEnd) -> Void)?
     private var continuation: CheckedContinuation<String, Error>?
@@ -101,6 +138,7 @@ struct VoiceMealSessionGate {
 
     func start(
         locale: Locale,
+        alsoLocale: Locale?,
         requireOnDevice: Bool,
         onPartial: @escaping (String) -> Void,
         onEnd: @escaping @MainActor(VoiceMealCaptureEnd) -> Void
@@ -109,11 +147,22 @@ struct VoiceMealSessionGate {
         guard let recognizer = SFSpeechRecognizer(locale: locale), recognizer.isAvailable else {
             throw VoiceMealCaptureError.recognizerUnavailable
         }
+        // The second recognizer exists only on-device and only if it can run right now; otherwise silently single.
+        var second: (recognizer: SFSpeechRecognizer, locale: Locale)?
+        if requireOnDevice, let alsoLocale, let other = SFSpeechRecognizer(locale: alsoLocale),
+           other.isAvailable, other.supportsOnDeviceRecognition
+        {
+            second = (other, alsoLocale)
+        }
         let token = gate.begin()
-        let request = SFSpeechAudioBufferRecognitionRequest()
-        request.shouldReportPartialResults = true
-        request.requiresOnDeviceRecognition = requireOnDevice
-        self.request = request
+        let request = Self.makeRequest(onDevice: requireOnDevice)
+        let secondRequest = second.map { _ in Self.makeRequest(onDevice: true) }
+        let sink = VoiceMealRequestSink()
+        sink.add(request, channel: 0)
+        if let secondRequest { sink.add(secondRequest, channel: 1) }
+        self.sink = sink
+        collector = VoiceMealDualCollector(primary: locale, secondary: second?.locale)
+        recognizers = [recognizer] + (second.map { [$0.recognizer] } ?? [])
         self.onPartial = onPartial
         self.onEnd = onEnd
         do {
@@ -125,7 +174,7 @@ struct VoiceMealSessionGate {
             self.engine = engine
             let format = engine.inputNode.outputFormat(forBus: 0)
             guard format.sampleRate > 0 else { throw VoiceMealCaptureError.audioUnavailable }
-            Self.installTap(on: engine.inputNode, format: format, request: request)
+            Self.installTap(on: engine.inputNode, format: format, sink: sink)
             tapInstalled = true
             observers = Self.makeObservers(owner: self, engine: engine, token: token)
             engine.prepare()
@@ -134,19 +183,27 @@ struct VoiceMealSessionGate {
             cancel()
             throw VoiceMealCaptureError.audioUnavailable
         }
-        task = recognizer.recognitionTask(with: request, resultHandler: Self.resultHandler(owner: self, token: token))
+        tasks[0] = recognizer.recognitionTask(
+            with: request, resultHandler: Self.resultHandler(owner: self, token: token, channel: 0)
+        )
+        if let second, let secondRequest {
+            // A refused or failing second task reports through its result handler and is dropped there.
+            tasks[1] = second.recognizer.recognitionTask(
+                with: secondRequest, resultHandler: Self.resultHandler(owner: self, token: token, channel: 1)
+            )
+        }
     }
 
     func stop() async throws -> String {
-        guard task != nil, !stopping else { throw VoiceMealCaptureError.notRunning }
+        guard collector != nil, !stopping else { throw VoiceMealCaptureError.notRunning }
         stopping = true
         let token = gate.current
         teardownAudio()
-        request?.endAudio()
+        sink?.endAudio()
         timeoutTask = Task { [weak self] in
             try? await Task.sleep(for: Self.finalizeTimeout)
             guard !Task.isCancelled, let self else { return }
-            self.finish(.success(self.latest))
+            self.finish(.success(self.collector?.pickedText ?? ""))
         }
         do {
             let text = try await withCheckedThrowingContinuation { continuation = $0 }
@@ -161,7 +218,7 @@ struct VoiceMealSessionGate {
 
     func cancel() {
         teardownAudio()
-        task?.cancel()
+        tasks.values.forEach { $0.cancel() }
         if let pending = continuation {
             continuation = nil
             pending.resume(throwing: CancellationError())
@@ -171,24 +228,36 @@ struct VoiceMealSessionGate {
 
     // MARK: - Internals
 
-    private func handle(token: Int, text: String?, utteranceEnded: Bool, isFinal: Bool, failed: Bool) {
-        guard gate.accepts(token), task != nil else { return }
-        if let text, !text.isEmpty {
-            latest = transcript.update(text, utteranceEnded: utteranceEnded)
-            onPartial?(latest)
+    private func handle(
+        token: Int, channel: Int, text: String?, segmentConfidences: [Float],
+        utteranceEnded: Bool, isFinal: Bool, failed: Bool
+    ) {
+        guard gate.accepts(token), var collector else { return }
+        let update = collector.apply(
+            secondaryChannel: channel == 1, text: text, segmentConfidences: segmentConfidences,
+            utteranceEnded: utteranceEnded, isFinal: isFinal, failed: failed, stopping: stopping
+        )
+        self.collector = collector
+        if let partial = update.partial { onPartial?(partial) }
+        if update.droppedSecondary {
+            // Silent by design: the session goes on with the app-language recognizer. No transcript in the log.
+            _ = sink?.remove(channel: 1)
+            tasks.removeValue(forKey: 1)?.cancel()
+            debug(.service, "VoiceMeal: second recognizer dropped, continuing with one")
         }
-        guard isFinal || failed else { return }
         if stopping {
-            finish(isFinal || !latest.isEmpty ? .success(latest) : .failure(VoiceMealCaptureError.recognitionFailed))
-        } else {
+            if collector.allFinished {
+                finish(collector.stopResult().mapError { $0 as Error })
+            }
+        } else if update.primaryEnded {
             // Deliberate: an error fails even with a partial. A cut number ("15" -> "1") is worse than no result
             // next to a dosing screen.
-            end(isFinal ? .final(latest) : .failed(.recognitionFailed))
+            end(update.primaryFailed ? .failed(.recognitionFailed) : .final(collector.pickedText))
         }
     }
 
     private func interrupted(token: Int) {
-        guard gate.accepts(token), task != nil, !stopping else { return }
+        guard gate.accepts(token), collector != nil, !stopping else { return }
         end(.failed(.interrupted))
     }
 
@@ -196,7 +265,7 @@ struct VoiceMealSessionGate {
     private func end(_ result: VoiceMealCaptureEnd) {
         let callback = onEnd
         teardownAudio()
-        task?.cancel()
+        tasks.values.forEach { $0.cancel() }
         cleanupRecognition()
         callback?(result)
     }
@@ -227,38 +296,51 @@ struct VoiceMealSessionGate {
         gate.invalidate()
         timeoutTask?.cancel()
         timeoutTask = nil
-        task = nil
-        request = nil
+        tasks.values.forEach { $0.cancel() }
+        tasks = [:]
+        recognizers = []
+        sink = nil
+        collector = nil
         onPartial = nil
         onEnd = nil
         stopping = false
-        latest = ""
-        transcript = VoiceMealTranscript()
+    }
+
+    private nonisolated static func makeRequest(onDevice: Bool) -> SFSpeechAudioBufferRecognitionRequest {
+        let request = SFSpeechAudioBufferRecognitionRequest()
+        request.shouldReportPartialResults = true
+        request.requiresOnDeviceRecognition = onDevice
+        return request
     }
 
     // The tap, the recognizer callback and the notifications run on other threads: build them outside the main-actor context.
     private nonisolated static func installTap(
         on node: AVAudioInputNode,
         format: AVAudioFormat,
-        request: SFSpeechAudioBufferRecognitionRequest
+        sink: VoiceMealRequestSink
     ) {
         node.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
-            request.append(buffer)
+            sink.append(buffer)
         }
     }
 
     private nonisolated static func resultHandler(
         owner: VoiceMealSpeechCapture,
-        token: Int
+        token: Int,
+        channel: Int
     ) -> (SFSpeechRecognitionResult?, Error?) -> Void {
         { [weak owner] result, error in
             let text = result?.bestTranscription.formattedString
+            let confidences = result?.bestTranscription.segments.map(\.confidence) ?? []
             let isFinal = result?.isFinal ?? false
             // Set on the last result of an utterance: after a pause the recognizer starts a new segment.
             let utteranceEnded = result?.speechRecognitionMetadata != nil
             let failed = error != nil
             Task { @MainActor in
-                owner?.handle(token: token, text: text, utteranceEnded: utteranceEnded, isFinal: isFinal, failed: failed)
+                owner?.handle(
+                    token: token, channel: channel, text: text, segmentConfidences: confidences,
+                    utteranceEnded: utteranceEnded, isFinal: isFinal, failed: failed
+                )
             }
         }
     }

@@ -35,15 +35,29 @@ import Testing
         accessWaiter = nil
     }
 
-    func isRecognizerAvailable(for _: Locale) -> Bool { recognizerAvailable }
-    func supportsOnDeviceRecognition(for _: Locale) -> Bool { onDevice }
+    /// When set, on-device support is per locale identifier (overrides `onDevice`).
+    var onDeviceLocales: Set<String>?
+    /// Locale identifiers with no recognizer at all.
+    var unavailableLocales: Set<String> = []
+    private(set) var alsoLocales: [Locale?] = []
+
+    func isRecognizerAvailable(for locale: Locale) -> Bool {
+        recognizerAvailable && !unavailableLocales.contains(locale.identifier)
+    }
+
+    func supportsOnDeviceRecognition(for locale: Locale) -> Bool {
+        onDeviceLocales?.contains(locale.identifier) ?? onDevice
+    }
+
     func start(
         locale: Locale,
+        alsoLocale: Locale?,
         requireOnDevice: Bool,
         onPartial: @escaping (String) -> Void,
         onEnd: @escaping @MainActor(VoiceMealCaptureEnd) -> Void
     ) throws {
         startCalls.append((locale, requireOnDevice))
+        alsoLocales.append(alsoLocale)
         if let startError { throw startError }
         partials.append(onPartial)
         ends.append(onEnd)
@@ -467,6 +481,52 @@ private final class FakeTarget: VoiceMealFillTarget {
         #expect(!offersSettings)
         #expect(!flow.use(on: target))
         #expect(target.untouched)
+    }
+
+    @Test("Both locales on-device: the other language runs next to the app language") func dualStart() async {
+        let flow = makeFlow(languages: ["pl-PL"])
+        await flow.begin()
+        #expect(capture.startCalls.first?.locale.identifier == "pl-PL")
+        #expect(capture.startCalls.first?.requireOnDevice == true)
+        #expect(capture.alsoLocales.first??.identifier == "en-US")
+        flow.cancel()
+        let english = makeFlow(languages: ["en-US"])
+        await english.begin()
+        #expect(capture.startCalls.last?.locale.identifier == "en-US")
+        #expect(capture.alsoLocales.last??.identifier == "pl-PL")
+    }
+
+    @Test("Other locale without on-device model or recognizer: single on-device path") func singleWhenOtherCannot() async {
+        capture.onDeviceLocales = ["pl-PL"]
+        let flow = makeFlow(languages: ["pl-PL"])
+        await flow.begin()
+        #expect(flow.phase == .listening)
+        #expect(capture.alsoLocales.first! == nil)
+        #expect(capture.startCalls.first?.requireOnDevice == true)
+        flow.cancel()
+        capture.onDeviceLocales = nil
+        capture.unavailableLocales = ["en-US"]
+        await flow.begin()
+        #expect(capture.alsoLocales.last! == nil)
+    }
+
+    @Test("Neither on-device: old consent path, no second locale, no server audio before Allow") func neitherOnDevice() async {
+        capture.onDeviceLocales = []
+        let flow = makeFlow()
+        await flow.begin()
+        #expect(flow.phase == .needsConsent)
+        #expect(capture.startCalls.isEmpty)
+        flow.answerConsent(allow: true)
+        #expect(capture.startCalls.first?.requireOnDevice == false)
+        #expect(capture.alsoLocales.first! == nil)
+    }
+
+    @Test("App language without on-device model keeps the consent path even if the other has one") func appLocaleNotOnDevice() async {
+        capture.onDeviceLocales = ["en-US"]
+        let flow = makeFlow(languages: ["pl-PL"])
+        await flow.begin()
+        #expect(flow.phase == .needsConsent)
+        #expect(capture.startCalls.isEmpty)
     }
 
     @Test("Stop error: message without Settings button, no parser call, target untouched") func stopError() async {

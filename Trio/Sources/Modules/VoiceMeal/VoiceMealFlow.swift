@@ -132,8 +132,15 @@ extension VoiceMeal {
             storedConsent: stored
         )
         switch plan {
-        case .onDevice: startListening(locale: locale, requireOnDevice: true)
-        case .server: startListening(locale: locale, requireOnDevice: false)
+        case .onDevice:
+            // Polish and English are detected automatically: a second on-device recognizer, no server involved.
+            let also = VoiceMeal.secondaryRecognitionLocale(
+                appLocale: locale,
+                isAvailable: { capture.isRecognizerAvailable(for: $0) },
+                supportsOnDevice: { capture.supportsOnDeviceRecognition(for: $0) }
+            )
+            startListening(locale: locale, alsoLocale: also, requireOnDevice: true)
+        case .server: startListening(locale: locale, alsoLocale: nil, requireOnDevice: false)
         case .askConsent:
             pendingLocale = locale
             phase = .needsConsent
@@ -146,7 +153,7 @@ extension VoiceMeal {
         guard phase == .needsConsent, let locale = pendingLocale else { return }
         pendingLocale = nil
         if allow {
-            if startListening(locale: locale, requireOnDevice: false) {
+            if startListening(locale: locale, alsoLocale: nil, requireOnDevice: false) {
                 defaults.set(true, forKey: VoiceMeal.serverRecognitionConsentKey)
             }
         } else {
@@ -257,11 +264,12 @@ extension VoiceMeal {
         }
     }
 
-    @discardableResult private func startListening(locale: Locale, requireOnDevice: Bool) -> Bool {
+    @discardableResult private func startListening(locale: Locale, alsoLocale: Locale?, requireOnDevice: Bool) -> Bool {
         let mine = generation
         do {
             try capture.start(
                 locale: locale,
+                alsoLocale: alsoLocale,
                 requireOnDevice: requireOnDevice,
                 onPartial: { [weak self] text in
                     guard let self, self.generation == mine, self.phase == .listening else { return }

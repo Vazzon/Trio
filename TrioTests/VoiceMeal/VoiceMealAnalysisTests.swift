@@ -59,7 +59,7 @@ private final class StartParser: MealParser, @unchecked Sendable {
     func isRecognizerAvailable(for _: Locale) -> Bool { true }
     func supportsOnDeviceRecognition(for _: Locale) -> Bool { true }
     func start(
-        locale _: Locale, requireOnDevice _: Bool,
+        locale _: Locale, alsoLocale _: Locale?, requireOnDevice _: Bool,
         onPartial _: @escaping (String) -> Void,
         onEnd _: @escaping @MainActor(VoiceMealCaptureEnd) -> Void
     ) throws {}
