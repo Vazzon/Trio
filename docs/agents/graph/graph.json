@@ -6,7 +6,10 @@
       "files": [
         "Trio/Sources/Modules/VoiceMeal/MealParser.swift",
         "Trio/Sources/Modules/VoiceMeal/OpenAIMealParser.swift",
-        "Trio/Sources/Modules/VoiceMeal/VoiceMeal.swift"
+        "Trio/Sources/Modules/VoiceMeal/VoiceMeal.swift",
+        "Trio/Sources/Modules/VoiceMeal/VoiceMealNutrition.swift",
+        "Trio/Sources/Modules/VoiceMeal/VoiceMealReviewModel.swift",
+        "Trio/Sources/Modules/VoiceMeal/VoiceMealReviewView.swift"
       ],
       "deps": [],
       "external": []
@@ -923,6 +926,6 @@
     "docs/agents/architecture.md": "9392df2af4ca7ede",
     "docs/agents/extensions.md": "634421b164f82fd5",
     "docs/agents/treatments.md": "0d03d2c0aa9ab71a",
-    "docs/agents/voice-meal.md": "724c94dcd9a07143"
+    "docs/agents/voice-meal.md": "44d99aad3e55fc4d"
   }
 }

@@ -13,6 +13,10 @@ enum VoiceMeal {
     static let maxItems = 20
     static let maxGramsPerItem = 2000.0
 
+    /// Sanity limits on per-100 g nutrition. The sum tolerates rounding in food databases. Rejected, not clamped.
+    static let maxMacroPer100g = 100.0
+    static let maxMacroSumPer100g = 102.0
+
     /// The key comes from `OPENAI_API_KEY` in the gitignored `ConfigOverride.xcconfig`
     /// (GitHub: repo secret), mapped through Info.plist. Empty or unexpanded → no key.
     static func bundledAPIKey(_ bundle: Bundle = .main) -> String? {
