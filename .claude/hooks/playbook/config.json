@@ -14,6 +14,13 @@
   ],
   "areas": [
     {
+      "name": "voice-meal",
+      "globs": [
+        "Trio/Sources/Modules/VoiceMeal/**"
+      ],
+      "doc": "docs/agents/voice-meal.md"
+    },
+    {
       "name": "treatments",
       "globs": [
         "Trio/Sources/Modules/Treatments/**"
