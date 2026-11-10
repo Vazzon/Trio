@@ -63,6 +63,8 @@ extension VoiceMeal {
     @ObservationIgnored private var capTask: Task<Void, Never>?
     @ObservationIgnored private var analysisTask: Task<Void, Never>?
     @ObservationIgnored private var pendingLocale: Locale?
+    /// The spoken words of this meal, kept so a photo can be added to them later.
+    @ObservationIgnored private var transcript: String?
 
     init(
         capture: any VoiceMealSpeechCapturing,
@@ -153,9 +155,19 @@ extension VoiceMeal {
         analysisTask?.cancel()
         analysisTask = nil
         pendingLocale = nil
+        transcript = nil
         capture.cancel()
         partialTranscript = ""
         phase = .idle
+    }
+
+    /// Re-analyses the same transcript together with a prepared JPEG in one parser call. Spoken amounts win (prompt).
+    /// A failure takes the usual failed/no-rows path; the meal fields are not touched.
+    func addPhoto(_ jpeg: Data) {
+        guard phase == .review, let transcript, review.canAddPhoto else { return }
+        let review = review
+        analysisTask?.cancel()
+        analysisTask = Task { await review.analyse(VoiceMealInput(transcript: transcript, imageJPEG: jpeg)) }
     }
 
     /// Fills the meal fields from the reviewed rows. Never saves or boluses.
@@ -191,6 +203,7 @@ extension VoiceMeal {
             return nil
         }
         phase = .review
+        self.transcript = trimmed
         let review = review
         let task = Task { await review.analyse(VoiceMealInput(transcript: trimmed)) }
         analysisTask = task

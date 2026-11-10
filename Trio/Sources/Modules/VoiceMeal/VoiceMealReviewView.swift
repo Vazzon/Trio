@@ -5,6 +5,8 @@ struct VoiceMealReviewView: View {
     @Bindable var model: VoiceMealReviewModel
     let onCancel: () -> Void
     let onUse: () -> Void
+    /// A prepared JPEG to add to the spoken meal. nil hides the photo button.
+    var onPhoto: ((Data) -> Void)?
 
     var body: some View {
         NavigationStack {
@@ -28,6 +30,7 @@ struct VoiceMealReviewView: View {
             VStack(spacing: 12) {
                 Image(systemName: "exclamationmark.triangle").font(.largeTitle).foregroundStyle(.orange)
                 Text(message).multilineTextAlignment(.center)
+                photoButton
             }
             .padding()
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -44,7 +47,14 @@ struct VoiceMealReviewView: View {
                         }
                 }
                 Section { footer }
+                Section { photoButton }
             }
+        }
+    }
+
+    @ViewBuilder private var photoButton: some View {
+        if let onPhoto, model.canAddPhoto {
+            VoiceMealPhotoButton(hasPhoto: model.usesPhoto, onPhoto: onPhoto)
         }
     }
 

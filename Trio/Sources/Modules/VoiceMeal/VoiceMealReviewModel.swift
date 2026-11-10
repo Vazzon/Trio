@@ -71,6 +71,8 @@ enum VoiceMealReviewPhase: Equatable {
     @ObservationIgnored private let lookup: any NutritionLookup
     /// Bumped on every `analyse`; an older call that finishes late must not overwrite a newer one.
     @ObservationIgnored private var generation = 0
+    /// The input of the latest `analyse`: the transcript a photo is added to, and whether a photo was used.
+    private(set) var input: VoiceMealInput?
 
     init(parser: any MealParser, lookup: any NutritionLookup) {
         self.parser = parser
@@ -82,10 +84,23 @@ enum VoiceMealReviewPhase: Equatable {
     /// Ready, and at least one row would reach the note (0 g rows are left out).
     var canUse: Bool { phase == .ready && rows.contains { $0.grams > 0 } }
 
+    var usesPhoto: Bool { input?.imageJPEG != nil }
+    /// A photo boosts a spoken meal, so it needs a transcript, and a finished (ready or failed) analysis.
+    var canAddPhoto: Bool {
+        guard let text = input?.transcript?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return false }
+        switch phase {
+        case .failed,
+             .ready: return true
+        case .analysing,
+             .idle: return false
+        }
+    }
+
     /// Parser, then one lookup per item. Any error or implausible value leaves no rows at all, never a partial list.
     func analyse(_ input: VoiceMealInput) async {
         generation += 1
         let mine = generation
+        self.input = input
         phase = .analysing
         rows = []
         do {
@@ -148,9 +163,13 @@ enum VoiceMealReviewPhase: Equatable {
         target.carbs = carbs
         target.fat = fat
         target.protein = protein
-        target.note = target.note.isEmpty ? list : "\(target.note) · \(list)"
+        let tagged = usesPhoto ? "\(list)\(Self.photoTag)" : list
+        target.note = target.note.isEmpty ? tagged : "\(target.note) · \(tagged)"
         return true
     }
+
+    /// Marks photo-assisted entries so the validation week can tell them from voice-only ones.
+    nonisolated static let photoTag = " · foto"
 
     /// nil for NaN, infinity or values too large to be grams.
     nonisolated static func wholeGrams(_ value: Double) -> Decimal? {

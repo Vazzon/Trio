@@ -62,8 +62,10 @@ import Testing
 
 private final class FakeParser: MealParser, @unchecked Sendable {
     private(set) var calls = 0
-    func parse(_: VoiceMealInput) async throws -> [ParsedFoodItem] {
+    private(set) var inputs: [VoiceMealInput] = []
+    func parse(_ input: VoiceMealInput) async throws -> [ParsedFoodItem] {
         calls += 1
+        inputs.append(input)
         try Task.checkCancellation()
         return [ParsedFoodItem(
             name: "Jajka", brand: nil, quantity: 2, unit: "sztuki", gramsEstimate: 100,
@@ -142,6 +144,28 @@ private final class FakeTarget: VoiceMealFillTarget {
         #expect(flow.phase == .review)
         #expect(flow.review.phase == .ready)
         #expect(parser.calls == 1)
+    }
+
+    @Test("Adding a photo re-analyses transcript + photo in one parser call") func addPhoto() async {
+        let flow = makeFlow()
+        await flow.begin()
+        await flow.stop()
+        let jpeg = Data([0xFF, 0xD8, 0xFF])
+        flow.addPhoto(jpeg)
+        await waitUntil { parser.calls == 2 && flow.review.phase == .ready }
+        #expect(parser.inputs.last == VoiceMealInput(transcript: "dwa jajka", imageJPEG: jpeg))
+        #expect(flow.review.usesPhoto)
+        let target = FakeTarget()
+        #expect(flow.use(on: target))
+        #expect(target.note.hasSuffix(" · foto"))
+    }
+
+    @Test("Photo without a finished review does nothing") func photoBeforeReview() async {
+        let flow = makeFlow()
+        flow.addPhoto(Data([1]))
+        await flow.begin()
+        flow.addPhoto(Data([1]))
+        #expect(parser.calls == 0)
     }
 
     @Test("Empty transcript: message, no parser call") func emptyTranscript() async {

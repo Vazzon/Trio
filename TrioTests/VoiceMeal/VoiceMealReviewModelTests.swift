@@ -30,6 +30,23 @@ struct FailingSlowParser: MealParser {
     }
 }
 
+/// Voice-only input succeeds; any input with a photo fails.
+struct PhotoFailingParser: MealParser {
+    func parse(_ input: VoiceMealInput) async throws -> [ParsedFoodItem] {
+        if input.imageJPEG != nil { throw MealParserError.invalidResponse }
+        return [ReviewFixtures.item("Voice")]
+    }
+}
+
+/// Voice-only answers late with "Voice"; with a photo answers at once with "Photo".
+struct SlowVoiceFastPhotoParser: MealParser {
+    func parse(_ input: VoiceMealInput) async throws -> [ParsedFoodItem] {
+        if input.imageJPEG != nil { return [ReviewFixtures.item("Photo")] }
+        try await Task.sleep(for: .milliseconds(300))
+        return [ReviewFixtures.item("Voice")]
+    }
+}
+
 struct FakeNutritionLookup: NutritionLookup {
     var failingName: String?
     var source: VoiceMealMacroSource = .off
@@ -318,6 +335,62 @@ enum ReviewFixtures {
         #expect(target.fat == 23)
         #expect(target.protein == 35)
         #expect(target.note == "Jajka 2 sztuki (100 g), Majonez Winiary 1 łyżka (15 g)")
+    }
+
+    @Test("A photo-assisted meal ends the item list with ' · foto'") func photoTag() async {
+        let model = VoiceMealReviewModel(
+            parser: FakeMealParser(result: .success([ReviewFixtures.item("Jajka", quantity: 2, unit: "sztuki")])),
+            lookup: FakeNutritionLookup()
+        )
+        await model.analyse(VoiceMealInput(transcript: "x", imageJPEG: Data([0xFF, 0xD8])))
+        #expect(model.usesPhoto)
+        let target = FakeFillTarget()
+        #expect(model.use(on: target))
+        #expect(target.note == "Jajka 2 sztuki (100 g) · foto")
+        let other = FakeFillTarget()
+        other.note = "obiad"
+        model.use(on: other)
+        #expect(other.note == "obiad · Jajka 2 sztuki (100 g) · foto")
+    }
+
+    @Test("Photo analysis failing after a ready voice review: no rows, no Use, target untouched") func photoFailureAfterReady() async {
+        let model = await ReviewFixtures.model([ReviewFixtures.item("Jajka")])
+        #expect(model.canUse)
+        let failing = VoiceMealReviewModel(
+            parser: PhotoFailingParser(), lookup: FakeNutritionLookup()
+        )
+        await failing.analyse(VoiceMealInput(transcript: "x"))
+        #expect(failing.canUse)
+        await failing.analyse(VoiceMealInput(transcript: "x", imageJPEG: Data([0xFF, 0xD8])))
+        #expect(failing.rows.isEmpty)
+        #expect(!failing.canUse)
+        let target = FakeFillTarget()
+        target.note = "obiad"
+        #expect(!failing.use(on: target))
+        #expect(target.note == "obiad")
+        #expect(target.carbs == 99 && target.fat == 99 && target.protein == 99)
+    }
+
+    @Test("Delayed voice result after a newer photo result: photo result stays, tag present") func staleVoiceLosesToPhoto() async {
+        let model = VoiceMealReviewModel(parser: SlowVoiceFastPhotoParser(), lookup: FakeNutritionLookup())
+        let voice = Task { await model.analyse(VoiceMealInput(transcript: "slow")) }
+        try? await Task.sleep(for: .milliseconds(50))
+        await model.analyse(VoiceMealInput(transcript: "slow", imageJPEG: Data([0xFF, 0xD8])))
+        await voice.value
+        #expect(model.phase == .ready)
+        #expect(model.rows.map(\.name) == ["Photo"])
+        #expect(model.usesPhoto)
+        let target = FakeFillTarget()
+        #expect(model.use(on: target))
+        #expect(target.note.hasSuffix(" · foto"))
+    }
+
+    @Test("Voice-only note has no photo tag") func noPhotoTag() async {
+        let model = await ReviewFixtures.model([ReviewFixtures.item("Jajka", quantity: 2, unit: "sztuki")])
+        #expect(!model.usesPhoto)
+        let target = FakeFillTarget()
+        model.use(on: target)
+        #expect(!target.note.contains("foto"))
     }
 
     @Test("Existing note is kept, new list appended after ' · '") func appendNote() async {

@@ -91,6 +91,8 @@
 	<string>Health App is used to store blood glucose, carbs and insulin</string>
 	<key>NSHumanReadableCopyright</key>
 	<string>$(COPYRIGHT_NOTICE)</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Trio uses the camera when you add a photo of your meal so it can recognise the foods for you to check.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Trio listens while you describe a meal so it can fill in carbs, fat and protein for you to check.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>

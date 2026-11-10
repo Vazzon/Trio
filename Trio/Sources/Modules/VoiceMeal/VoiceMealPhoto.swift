@@ -1,0 +1,122 @@
+import ImageIO
+import PhotosUI
+import SwiftUI
+import UIKit
+
+enum VoiceMealPhoto {
+    static let maxSide: CGFloat = 1024
+    static let jpegQuality: CGFloat = 0.7
+
+    /// Longest side scaled down to `maxSide` (never up), re-drawn from pixels and JPEG-encoded,
+    /// so EXIF, GPS and other metadata of the original never leave the phone. nil when the image has no pixels.
+    nonisolated static func prepare(_ image: UIImage) -> Data? {
+        let source = image.size
+        guard source.width > 0, source.height > 0 else { return nil }
+        let ratio = min(1, maxSide / max(source.width, source.height))
+        let target = CGSize(
+            width: max(1, (source.width * ratio).rounded()),
+            height: max(1, (source.height * ratio).rounded())
+        )
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        let drawn = UIGraphicsImageRenderer(size: target, format: format).image { _ in
+            image.draw(in: CGRect(origin: .zero, size: target))
+        }
+        return drawn.jpegData(compressionQuality: jpegQuality)
+    }
+
+    /// Straight from encoded bytes (library path): ImageIO decodes a thumbnail at most `maxSide` px, honouring
+    /// the orientation, so the full-resolution image is never decoded. Re-encoded from pixels: metadata dropped.
+    nonisolated static func prepare(imageData data: Data) -> Data? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = props[kCGImagePropertyPixelWidth] as? Int,
+              let height = props[kCGImagePropertyPixelHeight] as? Int,
+              width > 0, height > 0 else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceThumbnailMaxPixelSize: min(Int(maxSide), max(width, height)),
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceCreateThumbnailFromImageAlways: true
+        ]
+        guard let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        return UIImage(cgImage: thumbnail).jpegData(compressionQuality: jpegQuality)
+    }
+}
+
+/// "Add photo" / "Replace photo": camera (when the device has one) or library. Cancelling changes nothing.
+struct VoiceMealPhotoButton: View {
+    let hasPhoto: Bool
+    let onPhoto: (Data) -> Void
+
+    @State private var choosing = false
+    @State private var showCamera = false
+    @State private var showLibrary = false
+    @State private var libraryItem: PhotosPickerItem?
+
+    var body: some View {
+        Button {
+            choosing = true
+        } label: {
+            Label(hasPhoto ? "Replace photo" : "Add photo", systemImage: "camera")
+        }
+        .confirmationDialog("Photo of the meal", isPresented: $choosing) {
+            if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                Button("Take photo") { showCamera = true }
+            }
+            Button("Choose from library") { showLibrary = true }
+            Button("Cancel", role: .cancel) {}
+        }
+        .photosPicker(isPresented: $showLibrary, selection: $libraryItem, matching: .images)
+        .onChange(of: libraryItem) {
+            guard let item = libraryItem else { return }
+            libraryItem = nil
+            Task {
+                guard let data = try? await item.loadTransferable(type: Data.self) else { return }
+                let jpeg = await Task.detached { VoiceMealPhoto.prepare(imageData: data) }.value
+                if let jpeg { onPhoto(jpeg) }
+            }
+        }
+        .fullScreenCover(isPresented: $showCamera) {
+            VoiceMealCameraPicker { image in
+                showCamera = false
+                guard let image else { return }
+                Task {
+                    let jpeg = await Task.detached { VoiceMealPhoto.prepare(image) }.value
+                    if let jpeg { onPhoto(jpeg) }
+                }
+            }
+            .ignoresSafeArea()
+        }
+    }
+}
+
+/// `UIImagePickerController` in camera mode. Calls back once: the photo, or nil when cancelled.
+struct VoiceMealCameraPicker: UIViewControllerRepresentable {
+    let onFinish: (UIImage?) -> Void
+
+    func makeUIViewController(context: Context) -> UIImagePickerController {
+        let picker = UIImagePickerController()
+        picker.sourceType = .camera
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(_: UIImagePickerController, context _: Context) {}
+
+    func makeCoordinator() -> Coordinator { Coordinator(onFinish: onFinish) }
+
+    final class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+        let onFinish: (UIImage?) -> Void
+        init(onFinish: @escaping (UIImage?) -> Void) { self.onFinish = onFinish }
+
+        func imagePickerController(
+            _: UIImagePickerController,
+            didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]
+        ) {
+            onFinish(info[.originalImage] as? UIImage)
+        }
+
+        func imagePickerControllerDidCancel(_: UIImagePickerController) { onFinish(nil) }
+    }
+}

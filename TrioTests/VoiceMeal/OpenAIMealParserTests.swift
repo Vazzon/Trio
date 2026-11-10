@@ -60,6 +60,23 @@ import Testing
         #expect(image["url"] as? String == "data:image/jpeg;base64,\(jpeg.base64EncodedString())")
     }
 
+    @Test(
+        "Transcript + photo in one request: text and image_url parts, prompt carries the precedence rule"
+    ) func transcriptAndPhoto() throws {
+        let jpeg = Data([0xFF, 0xD8, 0xFF])
+        let request = try OpenAIMealParser(apiKey: Self.key)
+            .makeRequest(VoiceMealInput(transcript: "jajka 150 g", imageJPEG: jpeg))
+        let body = try Self.json(request)
+        let messages = try #require(body["messages"] as? [[String: Any]])
+        let user = try #require(messages.last?["content"] as? [[String: Any]])
+        #expect(user.map { $0["type"] as? String } == ["text", "image_url"])
+        #expect(user[0]["text"] as? String == "jajka 150 g")
+        let system = try #require(messages.first?["content"] as? String)
+        #expect(system.contains("the words decide which foods and every amount the person said"))
+        #expect(system.contains("Never change an amount the person stated"))
+        #expect(system.contains("not mentioned"))
+    }
+
     @Test("No key → no request") func missingKey() {
         #expect(throws: MealParserError.missingAPIKey) {
             try OpenAIMealParser(apiKey: nil).makeRequest(VoiceMealInput(transcript: "jajko"))

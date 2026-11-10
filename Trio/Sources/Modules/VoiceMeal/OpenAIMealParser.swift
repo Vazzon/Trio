@@ -75,6 +75,10 @@ struct OpenAIMealParser: MealParser {
     brand: only when named or printed on the package, else null.
     confidence: 0–1 for name and amount together.
     Never invent foods that are not mentioned or visible. Ignore anything that is not food or drink.
+    When both words and a photo are given: the words decide which foods and every amount the person said. \
+    The photo may add a food that is visible but not mentioned, only when it is clearly part of the meal, \
+    may identify the brand or kind of a food, and may estimate amounts the person did not say \
+    (then set `assumption`, so the item counts as an estimate). Never change an amount the person stated.
     Do not compute nutrition values.
     """
 

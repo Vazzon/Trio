@@ -49,7 +49,7 @@ private struct VoiceMealSheet: View {
     var body: some View {
         Group {
             if flow.phase == .review {
-                VoiceMealReviewView(model: flow.review, onCancel: onClose, onUse: onUse)
+                VoiceMealReviewView(model: flow.review, onCancel: onClose, onUse: onUse, onPhoto: flow.addPhoto)
             } else {
                 NavigationStack {
                     content
