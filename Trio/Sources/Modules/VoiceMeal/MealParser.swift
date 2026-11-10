@@ -52,6 +52,7 @@ enum MealParserError: Error, Equatable, LocalizedError {
     case refused(String)
     case invalidResponse
     case implausible(String)
+    case timedOut
 
     /// Never contains the API key or the request.
     var errorDescription: String? {
@@ -62,6 +63,7 @@ enum MealParserError: Error, Equatable, LocalizedError {
         case .refused: return "The meal could not be analysed."
         case .invalidResponse: return "Meal analysis returned an unreadable answer."
         case let .implausible(reason): return "Meal analysis returned implausible values: \(reason)."
+        case .timedOut: return "Meal analysis took too long."
         }
     }
 }

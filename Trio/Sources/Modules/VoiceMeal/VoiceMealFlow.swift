@@ -89,6 +89,22 @@ extension VoiceMeal {
         )
     }
 
+    /// What a sheet presentation starts once it is on screen.
+    enum Start {
+        case voice
+        case photo(Data)
+    }
+
+    /// Called when the sheet appears, never from the button: a sheet that bounces while a picker is still
+    /// dismissing would otherwise cancel a flow that was already running. Both entries guard on `.idle`,
+    /// so one appearance starts at most once, and a re-appearance after a cancel starts again.
+    func start(_ start: Start) async {
+        switch start {
+        case .voice: await begin()
+        case let .photo(jpeg): beginPhotoOnly(jpeg)
+        }
+    }
+
     func begin() async {
         guard phase == .idle else { return }
         generation += 1

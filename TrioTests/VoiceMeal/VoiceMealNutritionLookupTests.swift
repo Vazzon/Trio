@@ -557,7 +557,8 @@ final class CountingLookup: NutritionLookup, @unchecked Sendable {
                 ReviewFixtures.item("B"),
                 ReviewFixtures.item("C")
             ])),
-            lookup: lookup
+            lookup: lookup,
+            maxConcurrentLookups: 1 // one at a time: the cancel must stop the next from starting
         )
         let task = Task { await model.analyse(VoiceMealInput(transcript: "x")) }
         try? await Task.sleep(for: .milliseconds(60))

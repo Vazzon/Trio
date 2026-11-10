@@ -7,6 +7,8 @@ import UIKit
 private struct VoiceMealPresentation: Identifiable {
     let id = UUID()
     let flow: VoiceMealFlow
+    /// Started by the sheet when it appears, not by the button.
+    let start: VoiceMealFlow.Start
 }
 
 struct VoiceMealEntryRow: View {
@@ -16,13 +18,17 @@ struct VoiceMealEntryRow: View {
     let resolver: Resolver
     /// Built on the tap, so a hidden or unused row never allocates a flow.
     @State private var presentation: VoiceMealPresentation?
+    /// The last presentation shown, so `onDismiss` (which carries no item) knows which flow to cancel.
+    @State private var shown: VoiceMealPresentation?
 
     /// One presentation at a time: the old flow is torn down before a new one opens.
-    private func present() -> VoiceMealPresentation {
-        presentation?.flow.cancel()
-        let next = VoiceMealPresentation(flow: VoiceMealFlow.live())
+    private func present(_ start: VoiceMealFlow.Start) {
+        // `shown`, not `presentation`: right after Close `presentation` is nil while the old sheet still animates
+        // out, and its flow (maybe still listening) must be stopped too. Cancel is idempotent.
+        shown?.flow.cancel()
+        let next = VoiceMealPresentation(flow: VoiceMealFlow.live(), start: start)
+        shown = next
         presentation = next
-        return next
     }
 
     var body: some View {
@@ -31,25 +37,30 @@ struct VoiceMealEntryRow: View {
         {
             HStack {
                 Button {
-                    let next = present()
-                    Task { await next.flow.begin() }
+                    present(.voice)
                 } label: {
                     Label("Describe meal", systemImage: "mic")
                 }
                 Spacer()
                 // Picker cancel never reaches `onPhoto`, so no sheet opens.
                 VoiceMealPhotoButton(hasPhoto: false, title: "Photo") { jpeg in
-                    present().flow.beginPhotoOnly(jpeg)
+                    present(.photo(jpeg))
                 }
             }
             .buttonStyle(.borderless)
-            .sheet(item: $presentation) { current in
-                VoiceMealSheet(flow: current.flow) {
+            .sheet(item: $presentation, onDismiss: {
+                // A replaced presentation was already cancelled in `present`; only a real close cancels here,
+                // so a late dismiss of an old sheet never touches a newer one.
+                if presentation == nil {
+                    shown?.flow.cancel()
+                    shown = nil
+                }
+            }) { current in
+                VoiceMealSheet(flow: current.flow, start: current.start) {
                     if current.flow.use(on: state) { presentation = nil }
                 } onClose: {
                     presentation = nil
                 }
-                .onDisappear { current.flow.cancel() }
             }
         }
     }
@@ -57,6 +68,7 @@ struct VoiceMealEntryRow: View {
 
 private struct VoiceMealSheet: View {
     @Bindable var flow: VoiceMealFlow
+    let start: VoiceMealFlow.Start
     let onUse: () -> Void
     let onClose: () -> Void
 
@@ -77,6 +89,8 @@ private struct VoiceMealSheet: View {
                 }
             }
         }
+        // On appear, so the flow starts only once the sheet is really on screen (idle guard: once per appearance).
+        .task { await flow.start(start) }
         .onChange(of: flow.phase) {
             if flow.phase == .closed { onClose() }
         }
@@ -126,6 +140,8 @@ private struct VoiceMealSheet: View {
             }
             .padding()
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+        case .idle:
+            Text("Starting…").foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
         default:
             ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
         }

@@ -78,9 +78,23 @@ enum VoiceMealReviewPhase: Equatable {
     /// The input of the latest `analyse`: the transcript a photo is added to, and whether a photo was used.
     private(set) var input: VoiceMealInput?
 
-    init(parser: any MealParser, lookup: any NutritionLookup) {
+    /// One overall limit for `analyse`, parser included, counted from its start.
+    static let defaultDeadline: Duration = .seconds(45)
+    static let defaultMaxConcurrentLookups = 4
+
+    @ObservationIgnored private let deadline: Duration
+    @ObservationIgnored private let maxConcurrentLookups: Int
+
+    init(
+        parser: any MealParser,
+        lookup: any NutritionLookup,
+        deadline: Duration = VoiceMealReviewModel.defaultDeadline,
+        maxConcurrentLookups: Int = VoiceMealReviewModel.defaultMaxConcurrentLookups
+    ) {
         self.parser = parser
         self.lookup = lookup
+        self.deadline = deadline
+        self.maxConcurrentLookups = max(1, maxConcurrentLookups)
     }
 
     var totals: VoiceMealMacros { rows.reduce(.zero) { $0 + $1.macros } }
@@ -110,18 +124,16 @@ enum VoiceMealReviewPhase: Equatable {
         phase = .analysing
         rows = []
         do {
-            let items = try await parser.parse(input)
-            guard !items.isEmpty else { throw MealParserError.invalidResponse }
-            var built: [VoiceMealReviewRow] = []
-            for item in items {
-                try Task.checkCancellation()
-                try Self.validate(item)
-                let nutrition = try await lookup.nutrition(for: item)
-                try Self.validate(nutrition)
-                built.append(VoiceMealReviewRow(item: item, nutrition: nutrition, forceEstimate: input.isPhotoOnly))
+            let parser = parser
+            let lookup = lookup
+            let limit = maxConcurrentLookups
+            let analysed = try await Self.withDeadline(deadline) {
+                try await Self.fetch(input, parser: parser, lookup: lookup, limit: limit)
             }
             guard mine == generation else { return }
-            rows = built
+            rows = analysed.map {
+                VoiceMealReviewRow(item: $0.item, nutrition: $0.nutrition, forceEstimate: input.isPhotoOnly)
+            }
             phase = .ready
         } catch {
             guard mine == generation else { return }
@@ -189,15 +201,76 @@ enum VoiceMealReviewPhase: Equatable {
         return Int(value.rounded())
     }
 
+    // MARK: - Analysis (parser, then bounded concurrent lookups, all under one deadline)
+
+    private struct Analysed: Sendable {
+        let item: ParsedFoodItem
+        let nutrition: VoiceMealNutrition
+    }
+
+    /// Runs `work` against a timer. The loser is cancelled; a late timer throws `.timedOut`.
+    /// Work that ignores cancellation would delay the throw, so fakes and clients must honour it.
+    private nonisolated static func withDeadline<T: Sendable>(
+        _ deadline: Duration,
+        _ work: @escaping @Sendable() async throws -> T
+    ) async throws -> T {
+        try await withThrowingTaskGroup(of: T?.self) { group in
+            group.addTask {
+                try await Task.sleep(for: deadline)
+                return nil
+            }
+            group.addTask { try await work() }
+            defer { group.cancelAll() }
+            guard let first = try await group.next() else { throw CancellationError() }
+            guard let value = first else { throw MealParserError.timedOut }
+            return value
+        }
+    }
+
+    /// Parser, then at most `limit` lookups at once. Result order is the parser's item order.
+    private nonisolated static func fetch(
+        _ input: VoiceMealInput,
+        parser: any MealParser,
+        lookup: any NutritionLookup,
+        limit: Int
+    ) async throws -> [Analysed] {
+        let items = try await parser.parse(input)
+        guard !items.isEmpty else { throw MealParserError.invalidResponse }
+        for item in items {
+            try Task.checkCancellation()
+            try validate(item)
+        }
+        var found = [VoiceMealNutrition?](repeating: nil, count: items.count)
+        try await withThrowingTaskGroup(of: (Int, VoiceMealNutrition).self) { group in
+            var pending = items.indices.makeIterator()
+            func startNext() {
+                guard let index = pending.next() else { return }
+                let item = items[index]
+                group.addTask { (index, try await lookup.nutrition(for: item)) }
+            }
+            for _ in 0 ..< min(limit, items.count) { startNext() }
+            while let (index, nutrition) = try await group.next() {
+                try validate(nutrition)
+                found[index] = nutrition
+                try Task.checkCancellation()
+                startNext()
+            }
+        }
+        return try zip(items, found).map { item, nutrition in
+            guard let nutrition else { throw MealParserError.invalidResponse }
+            return Analysed(item: item, nutrition: nutrition)
+        }
+    }
+
     // MARK: - Validation (reject, never clamp)
 
-    private static func validate(_ item: ParsedFoodItem) throws {
+    private nonisolated static func validate(_ item: ParsedFoodItem) throws {
         guard item.gramsEstimate.isFinite, item.gramsEstimate > 0, item.gramsEstimate <= VoiceMeal.maxGramsPerItem else {
             throw MealParserError.implausible("amount of \(item.name)")
         }
     }
 
-    private static func validate(_ nutrition: VoiceMealNutrition) throws {
+    private nonisolated static func validate(_ nutrition: VoiceMealNutrition) throws {
         guard nutrition.per100g.isPlausible else { throw MealParserError.implausible("nutrition values") }
     }
 }
