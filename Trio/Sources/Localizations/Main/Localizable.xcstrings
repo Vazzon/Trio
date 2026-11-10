@@ -220370,16 +220370,6 @@
         }
       }
     },
-    "Nothing is saved or dosed on its own. You check the values and confirm the meal yourself." : {
-      "localizations" : {
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nic nie jest zapisywane ani dawkowane automatycznie. Wartości sprawdzasz i potwierdzasz posiłek samodzielnie."
-          }
-        }
-      }
-    },
     "nothing to see here" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -224469,12 +224459,42 @@
         }
       }
     },
-    "Only the transcript text is sent to OpenAI and Open Food Facts; no glucose, insulin or settings data." : {
+    "Your spoken description (as text) and meal photos are sent to OpenAI; food names are sent to Open Food Facts. No glucose, insulin or settings data is sent." : {
       "localizations" : {
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Do OpenAI i Open Food Facts trafia tylko tekst opisu; żadnych danych o glikemii, insulinie ani ustawieniach."
+            "value" : "Twój opis głosowy (jako tekst) i zdjęcia posiłku są wysyłane do OpenAI, a nazwy produktów do Open Food Facts. Dane o glikemii, insulinie i ustawieniach nie są wysyłane."
+          }
+        }
+      }
+    },
+    "Values are estimates and can be wrong. Always check them before you confirm — you are responsible for the dose." : {
+      "localizations" : {
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wartości są szacunkowe i mogą być błędne. Zawsze sprawdź je przed potwierdzeniem — za dawkę odpowiadasz Ty."
+          }
+        }
+      }
+    },
+    "It only fills in the meal fields. It never saves an entry or gives a bolus." : {
+      "localizations" : {
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tylko uzupełnia pola posiłku. Nigdy nie zapisuje wpisu ani nie podaje bolusa."
+          }
+        }
+      }
+    },
+    "I understand, turn on" : {
+      "localizations" : {
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rozumiem, włącz"
           }
         }
       }
@@ -337992,12 +338012,12 @@
         }
       }
     },
-    "Voice meal entry" : {
+    "Meal analysis (AI)" : {
       "localizations" : {
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wprowadzanie posiłku głosem"
+            "value" : "Analiza posiłku (AI)"
           }
         }
       }

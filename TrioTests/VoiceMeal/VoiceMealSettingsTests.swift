@@ -24,6 +24,44 @@ import Testing
         #expect(try JSONDecoder().decode(TrioSettings.self, from: data).voiceMealEnabled)
     }
 
+    @Test("Turning on waits for the alert; confirm enables") func optInConfirm() {
+        var gate = VoiceMealOptIn(isEnabled: false)
+        gate.request(true)
+        #expect(gate.isAlertPending)
+        #expect(!gate.isEnabled)
+        gate.confirm()
+        #expect(gate.isEnabled)
+        #expect(!gate.isAlertPending)
+    }
+
+    @Test("Cancel keeps it off") func optInCancel() {
+        var gate = VoiceMealOptIn(isEnabled: false)
+        gate.request(true)
+        gate.cancel()
+        #expect(!gate.isEnabled)
+        #expect(!gate.isAlertPending)
+    }
+
+    @Test("Turning off is immediate, no alert") func optInOff() {
+        var gate = VoiceMealOptIn(isEnabled: true)
+        gate.request(false)
+        #expect(!gate.isEnabled)
+        #expect(!gate.isAlertPending)
+    }
+
+    @Test("Confirm without a pending alert does nothing") func confirmWithoutAlert() {
+        var gate = VoiceMealOptIn(isEnabled: false)
+        gate.confirm()
+        #expect(!gate.isEnabled)
+    }
+
+    @Test("Already on stays on without an alert") func alreadyOn() {
+        var gate = VoiceMealOptIn(isEnabled: true)
+        gate.request(true)
+        #expect(gate.isEnabled)
+        #expect(!gate.isAlertPending)
+    }
+
     @Test("Available only when enabled and key non-blank", arguments: [
         (true, "sk-test", true),
         (true, nil, false),

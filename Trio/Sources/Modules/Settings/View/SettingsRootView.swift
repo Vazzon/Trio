@@ -276,7 +276,7 @@ extension Settings {
                             ForEach(SettingItems.trioConfig) { item in
                                 Text(LocalizedStringKey(item.title)).navigationLink(to: item.view, from: self)
                             }
-                            NavigationLink(destination: VoiceMealSettingsView(resolver: resolver)) { Text("Voice meal entry") }
+                            NavigationLink(destination: VoiceMealSettingsView(resolver: resolver)) { Text("Meal analysis (AI)") }
                         }
                     )
                     .listRowBackground(Color.chart)

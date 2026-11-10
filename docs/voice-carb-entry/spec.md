@@ -48,7 +48,7 @@ Macro source badge per item: `OFF` (product match), `OFF generic`, `LLM estimate
 
 ## Privacy
 
-- Only the transcript text leaves the phone (to the LLM provider and to Open Food Facts). No glucose, IOB, settings or identifiers are sent.
+- The transcript text and meal photos go to OpenAI; food names go to Open Food Facts. No glucose, IOB, settings or identifiers are sent. The setting is named "Meal analysis (AI)" and turning it on needs an explicit confirmation alert.
 - Settings screen states this in one sentence next to the toggle.
 
 ## Upstream reality
