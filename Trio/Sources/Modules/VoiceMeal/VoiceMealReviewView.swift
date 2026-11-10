@@ -8,10 +8,14 @@ struct VoiceMealReviewView: View {
     /// A prepared JPEG to add to the spoken meal. nil hides the photo button.
     var onPhoto: ((Data) -> Void)?
 
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(AppState.self) private var appState
+
     var body: some View {
         NavigationStack {
             content
-                .navigationTitle(Text("Voice meal"))
+                .background(appState.trioBackgroundColor(for: colorScheme))
+                .navigationTitle(model.isPhotoOnly ? Text("Meal from photo") : Text("Voice meal"))
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar { toolbar }
         }
@@ -46,9 +50,11 @@ struct VoiceMealReviewView: View {
                             }
                         }
                 }
-                Section { footer }
-                Section { photoButton }
+                .listRowBackground(Color.chart)
+                Section { footer }.listRowBackground(Color.chart)
+                Section { photoButton }.listRowBackground(Color.chart)
             }
+            .scrollContentBackground(.hidden)
         }
     }
 
@@ -118,8 +124,8 @@ private struct VoiceMealReviewRowView: View {
             let confidence = VoiceMealReviewRow.wholeString(row.confidence * 100)
             Text(
                 model.isPhotoOnly
-                    ? "Estimated from photo · confidence \(confidence) %"
-                    : "You said: \(row.spokenEcho) · confidence \(confidence) %"
+                    ? LocalizedStringKey("Estimated from photo · confidence \(confidence) %")
+                    : LocalizedStringKey("You said: \(row.spokenEcho) · confidence \(confidence) %")
             )
             .font(.footnote).foregroundStyle(.secondary)
             let macros = row.macros
@@ -183,6 +189,7 @@ private struct VoiceMealReviewRowView: View {
     #Preview("Ready") {
         let model = VoiceMealReviewModel(parser: PreviewParser(), lookup: PreviewLookup())
         return VoiceMealReviewView(model: model, onCancel: {}, onUse: {})
+            .environment(AppState())
             .task { await model.analyse(VoiceMealInput(transcript: "2 jajka i łyżka majonezu")) }
     }
 #endif

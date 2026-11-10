@@ -72,6 +72,10 @@ private struct VoiceMealSheet: View {
     let onUse: () -> Void
     let onClose: () -> Void
 
+    // The sheet inherits both from the meal screen that presents it (Treatments.RootView injects AppState).
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(AppState.self) private var appState
+
     var body: some View {
         Group {
             if flow.phase == .review {
@@ -79,7 +83,8 @@ private struct VoiceMealSheet: View {
             } else {
                 NavigationStack {
                     content
-                        .navigationTitle(Text("Voice meal"))
+                        .background(appState.trioBackgroundColor(for: colorScheme))
+                        .navigationTitle(isPhotoStart ? Text("Meal from photo") : Text("Voice meal"))
                         .navigationBarTitleDisplayMode(.inline)
                         .toolbar {
                             ToolbarItem(placement: .cancellationAction) {
@@ -100,6 +105,11 @@ private struct VoiceMealSheet: View {
         } message: {
             Text("Speech recognition for this language is not available on your phone. Apple's servers will process the audio.")
         }
+    }
+
+    private var isPhotoStart: Bool {
+        if case .photo = start { return true }
+        return false
     }
 
     private var isMessage: Bool {

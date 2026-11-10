@@ -22905,6 +22905,9 @@
         }
       }
     },
+    "0" : {
+
+    },
     "0 U/hr" : {
       "comment" : "when 0 U/hr",
       "extractionState" : "manual",
@@ -35146,6 +35149,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "新增覆寫"
+          }
+        }
+      }
+    },
+    "Add photo" : {
+      "localizations" : {
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dodaj zdjęcie"
           }
         }
       }
@@ -48372,6 +48385,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "發生未知的生物識別身份驗證錯誤。請再試一次。"
+          }
+        }
+      }
+    },
+    "Analysing meal…" : {
+      "localizations" : {
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Analizuję posiłek…"
           }
         }
       }
@@ -72865,6 +72888,22 @@
         }
       }
     },
+    "Carbs %@ g · Fat %@ g · Protein %@ g" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Carbs %1$@ g · Fat %2$@ g · Protein %3$@ g"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Węglowodany %1$@ g · Tłuszcz %2$@ g · Białko %3$@ g"
+          }
+        }
+      }
+    },
     "Carbs and Bolus logged successfully." : {
       "comment" : "Successful message sent to watch when logging carbs and bolus",
       "localizations" : {
@@ -79710,6 +79749,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "選擇日曆"
+          }
+        }
+      }
+    },
+    "Choose from library" : {
+      "localizations" : {
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wybierz z biblioteki"
           }
         }
       }
@@ -88779,6 +88828,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "聯絡人設定"
+          }
+        }
+      }
+    },
+    "Contains estimates" : {
+      "localizations" : {
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zawiera szacunki"
           }
         }
       }
@@ -108389,6 +108448,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "根據您的用戶介面設定，這可能會以靜態（紅色、綠色、橙色）或動態（全色彩頻譜）著色方案顯示。"
+          }
+        }
+      }
+    },
+    "Describe meal" : {
+      "localizations" : {
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opisz posiłek"
           }
         }
       }
@@ -132659,6 +132728,32 @@
         }
       }
     },
+    "estimate" : {
+      "localizations" : {
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "szacunek"
+          }
+        }
+      }
+    },
+    "Estimated from photo · confidence %@ %%" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estimated from photo · confidence %1$@ %%"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oszacowano ze zdjęcia · pewność %1$@ %%"
+          }
+        }
+      }
+    },
     "evBG" : {
       "localizations" : {
         "bg" : {
@@ -141301,6 +141396,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "擷取 NS 照護入口資料"
+          }
+        }
+      }
+    },
+    "Fill in carbs, fat and protein from a spoken or photographed meal." : {
+      "localizations" : {
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uzupełnij węglowodany, tłuszcze i białko na podstawie opisanego lub sfotografowanego posiłku."
           }
         }
       }
@@ -183326,6 +183431,17 @@
         }
       }
     },
+    "Listening…" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Słucham…"
+          }
+        }
+      }
+    },
     "liter" : {
       "comment" : "Accessibility: spoken unit",
       "localizations" : {
@@ -220212,6 +220328,16 @@
         }
       }
     },
+    "Nothing is saved or dosed on its own. You check the values and confirm the meal yourself." : {
+      "localizations" : {
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nic nie jest zapisywane ani dawkowane automatycznie. Wartości sprawdzasz i potwierdzasz posiłek samodzielnie."
+          }
+        }
+      }
+    },
     "nothing to see here" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -224297,6 +224423,16 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Only shown for the Glucose Bobble style, which replaces Display Values, Ring Settings, and Font Settings:"
+          }
+        }
+      }
+    },
+    "Only the transcript text is sent to OpenAI and Open Food Facts; no glucose, insulin or settings data." : {
+      "localizations" : {
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Do OpenAI i Open Food Facts trafia tylko tekst opisu; żadnych danych o glikemii, insulinie ani ustawieniach."
           }
         }
       }
@@ -235133,6 +235269,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "需要手機 NFC！"
+          }
+        }
+      }
+    },
+    "Photo" : {
+      "localizations" : {
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zdjęcie"
+          }
+        }
+      }
+    },
+    "Photo of the meal" : {
+      "localizations" : {
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zdjęcie posiłku"
           }
         }
       }
@@ -251937,6 +252093,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "更換 CGM 感測器"
+          }
+        }
+      }
+    },
+    "Replace photo" : {
+      "localizations" : {
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zmień zdjęcie"
           }
         }
       }
@@ -278846,6 +279012,16 @@
         }
       }
     },
+    "Speech recognition for this language is not available on your phone. Apple's servers will process the audio." : {
+      "localizations" : {
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rozpoznawanie mowy dla tego języka nie jest dostępne na Twoim telefonie. Dźwięk zostanie przetworzony na serwerach Apple."
+          }
+        }
+      }
+    },
     "Split" : {
       "localizations" : {
         "bg" : {
@@ -280955,6 +281131,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "啟動此覆蓋將改變您的設定檔和/或您在整個選定期間用於循環的目標血糖。點擊「開始設定檔」將啟動您的新設定檔或編輯您目前的活動設定檔。"
+          }
+        }
+      }
+    },
+    "Starting…" : {
+      "localizations" : {
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uruchamianie…"
           }
         }
       }
@@ -288690,6 +288876,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "深呼吸 — 你可以做到的。"
+          }
+        }
+      }
+    },
+    "Take photo" : {
+      "localizations" : {
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zrób zdjęcie"
           }
         }
       }
@@ -301817,6 +302013,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "這使得Trio可以從Apple Health中讀取和寫入。您還必須在設定 > 健康 > 數據存取中授予權限。如果您在Apple Health中輸入一個血糖值，請打開Trio以確認其顯示出來。"
+          }
+        }
+      }
+    },
+    "This build has no OpenAI key; the mic button stays hidden." : {
+      "localizations" : {
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ta wersja nie ma klucza OpenAI; przycisk mikrofonu pozostaje ukryty."
           }
         }
       }
@@ -317334,6 +317540,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "總計:"
+          }
+        }
+      }
+    },
+    "Total: carbs %@ g · fat %@ g · protein %@ g" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Total: carbs %1$@ g · fat %2$@ g · protein %3$@ g"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Razem: węglowodany %1$@ g · tłuszcz %2$@ g · białko %3$@ g"
           }
         }
       }
@@ -333455,6 +333677,16 @@
         }
       }
     },
+    "Use" : {
+      "localizations" : {
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Użyj"
+          }
+        }
+      }
+    },
     "Use \"What's sent\" above to inspect the exact JSON payload before deciding." : {
       "localizations" : {
         "bg" : {
@@ -333719,6 +333951,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "對於ISF（以及在啟用時的CR），使用sigmoid函數，而不是預設的對數公式。這需要在設定中啟用動態ISF設定。\n\n調整設定會調整曲線的斜率（Y：動態比例，X：血糖）。較低的值 ==> 斜率較平坦 == 較不激烈。\n\nautosens.min/max設定決定動態比例的最大/最小限制和動態比例的調整幅度。如果AF是曲線的斜率，autosens.min/max則是圖形的高度，Y區間，Y：動態比例。無論使用何種autosens.min/max設定，曲線始終會呈現sigmoid形狀，這意味著這些設定對計算出的動態ISF的結果將有很大影響。請小心設置過高的autosens.max值。擁有適當的設定檔ISF設定，您可能永遠不需要超過1.5的值。\n\n當使用sigmoid函數時，autosens.max限制>1.5是不建議的。"
+          }
+        }
+      }
+    },
+    "Use Apple's servers?" : {
+      "localizations" : {
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Użyć serwerów Apple?"
           }
         }
       }
@@ -337684,6 +337926,36 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "View Statistics"
+          }
+        }
+      }
+    },
+    "Meal from photo" : {
+      "localizations" : {
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Posiłek ze zdjęcia"
+          }
+        }
+      }
+    },
+    "Voice meal" : {
+      "localizations" : {
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Posiłek głosem"
+          }
+        }
+      }
+    },
+    "Voice meal entry" : {
+      "localizations" : {
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wprowadzanie posiłku głosem"
           }
         }
       }
@@ -343449,6 +343721,16 @@
         }
       }
     },
+    "When enabled, the meal screen shows a mic and a photo button. You describe the meal or take a photo, Trio looks up the nutrition and fills in carbs, fat and protein for you to review." : {
+      "localizations" : {
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Po włączeniu na ekranie posiłku pojawią się przyciski mikrofonu i zdjęcia. Opisujesz posiłek lub robisz zdjęcie, a Trio sprawdza wartości odżywcze i uzupełnia węglowodany, tłuszcze i białko do Twojej weryfikacji."
+          }
+        }
+      }
+    },
     "When enabled, Trio will create a customizable calendar event to keep you notified of your current glucose reading with every successful loop cycle." : {
       "localizations" : {
         "bg" : {
@@ -348190,6 +348472,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "您可以使用 Nightscout 匯入現有的治療設定，或者如果您更喜歡，您可以僅連接到 Nightscout，從頭開始配置治療設定。"
+          }
+        }
+      }
+    },
+    "You said: %@ · confidence %@ %%" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You said: %1$@ · confidence %2$@ %%"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Powiedziano: %1$@ · pewność %2$@ %%"
           }
         }
       }
