@@ -1,0 +1,87 @@
+{
+  "sources": [
+    "Trio/Sources/**/*.swift",
+    "Model/**/*.swift",
+    "LiveActivity/**/*.swift",
+    "Trio Watch App/**/*.swift",
+    "Trio Watch App Extension/**/*.swift",
+    "Trio Watch Complication/**/*.swift"
+  ],
+  "ignore": [
+    "TrioTests/**",
+    "Trio Watch App Tests/**",
+    "**/*Tests.swift"
+  ],
+  "areas": [
+    {
+      "name": "treatments",
+      "globs": [
+        "Trio/Sources/Modules/Treatments/**"
+      ],
+      "doc": "docs/agents/treatments.md"
+    },
+    {
+      "name": "aps",
+      "globs": [
+        "Trio/Sources/APS/**"
+      ],
+      "doc": "docs/agents/aps.md"
+    },
+    {
+      "name": "modules",
+      "globs": [
+        "Trio/Sources/Modules/**"
+      ],
+      "doc": "docs/agents/app.md"
+    },
+    {
+      "name": "services",
+      "globs": [
+        "Trio/Sources/Services/**"
+      ],
+      "doc": "docs/agents/app.md"
+    },
+    {
+      "name": "shortcuts",
+      "globs": [
+        "Trio/Sources/Shortcuts/**"
+      ],
+      "doc": "docs/agents/app.md"
+    },
+    {
+      "name": "app-core",
+      "globs": [
+        "Trio/Sources/**"
+      ],
+      "doc": "docs/agents/architecture.md"
+    },
+    {
+      "name": "model",
+      "globs": [
+        "Model/**"
+      ],
+      "doc": "docs/agents/architecture.md"
+    },
+    {
+      "name": "extensions",
+      "globs": [
+        "LiveActivity/**",
+        "Trio Watch App/**",
+        "Trio Watch App Extension/**",
+        "Trio Watch Complication/**"
+      ],
+      "doc": "docs/agents/extensions.md"
+    }
+  ],
+  "orm": [],
+  "format": [],
+  "typecheck": [],
+  "guards": [
+    "docs/agents/graph/**",
+    "Trio/Sources/APS/**",
+    "Config.xcconfig",
+    "Trio.xcodeproj/project.pbxproj"
+  ],
+  "bashGuard": false,
+  "secretPaths": []
+}

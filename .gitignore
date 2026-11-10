@@ -81,3 +81,4 @@ fastlane/test_output
 fastlane/FastlaneRunner
 
 ConfigOverride.xcconfig
+.claude/hooks/playbook/.cache.json
