@@ -39,9 +39,16 @@ enum VoiceMealNoSpeechRetry {
     static let code = 1110
     static let maxRestartsPerChannel = 3
 
-    static func shouldRestart(domain: String, code: Int, hasText: Bool, stopping: Bool, restarts: Int) -> Bool {
-        domain == Self.domain && code == Self.code && !hasText && !stopping && restarts < maxRestartsPerChannel
+    /// Only the app-language recognizer (channel 0) is restarted; the optional second one is dropped instead.
+    static func shouldRestart(
+        channel: Int, domain: String, code: Int, hasText: Bool, stopping: Bool, restarts: Int
+    ) -> Bool {
+        channel == 0 && domain == Self.domain && code == Self.code && !hasText && !stopping
+            && restarts < maxRestartsPerChannel
     }
+
+    /// Wait before restart N (1-based): 300, 600, 900 ms. An instant restart got 1110 again within 0.15 s.
+    static func backoff(restart: Int) -> Duration { .milliseconds(300 * max(restart, 1)) }
 }
 
 /// Ties recognition callbacks to the session that started them; callbacks from older sessions are dropped.
@@ -270,9 +277,19 @@ private final class VoiceMealRequestSink: @unchecked Sendable {
         if failed, !isFinal, let errorDomain, let errorCode {
             let channelText = channel == 1 ? collector.secondary?.latest : collector.primary.latest
             if VoiceMealNoSpeechRetry.shouldRestart(
-                domain: errorDomain, code: errorCode, hasText: channelText?.isEmpty == false,
+                channel: channel, domain: errorDomain, code: errorCode, hasText: channelText?.isEmpty == false,
                 stopping: stopping, restarts: restarts[channel, default: 0]
-            ), restartRecognition(channel: channel, token: token) {
+            ) {
+                // Bug 2026-11-19: with two on-device recognizers both answered 1110 in lockstep, restart after
+                // restart. Back to one recognizer before retrying the app-language one.
+                if collector.secondary != nil {
+                    collector.dropSecondary()
+                    self.collector = collector
+                    _ = sink?.remove(channel: 1)
+                    tasks.removeValue(forKey: 1)?.cancel()
+                    debug(.service, "VoiceMeal: no speech on the main recognizer, falling back to one recognizer")
+                }
+                restartPrimary(token: token)
                 return
             }
         }
@@ -304,19 +321,25 @@ private final class VoiceMealRequestSink: @unchecked Sendable {
     }
 
     /// New request + task for one channel on the audio that is already running. False when the channel is gone.
-    private func restartRecognition(channel: Int, token: Int) -> Bool {
-        guard let sink, channel < recognizers.count, tasks[channel] != nil else { return false }
-        restarts[channel, default: 0] += 1
-        _ = sink.remove(channel: channel)
-        tasks.removeValue(forKey: channel)?.cancel()
-        let request = Self.makeRequest(onDevice: channel == 1 ? true : requiresOnDevice)
-        sink.add(request, channel: channel)
-        tasks[channel] = recognizers[channel].recognitionTask(
-            with: request,
-            resultHandler: Self.resultHandler(owner: self, token: token, channel: channel, attempt: restarts[channel] ?? 0)
-        )
-        debug(.service, "VoiceMeal: channel \(channel) heard no speech yet, restart \(restarts[channel] ?? 0)")
-        return true
+    /// Stops the app-language task now and starts a fresh one on the running audio after a short backoff.
+    /// A Stop, cancel or newer session during the wait wins: the restart is then skipped.
+    private func restartPrimary(token: Int) {
+        let attempt = restarts[0, default: 0] + 1
+        restarts[0] = attempt
+        _ = sink?.remove(channel: 0)
+        tasks.removeValue(forKey: 0)?.cancel()
+        debug(.service, "VoiceMeal: main recognizer heard no speech yet, restart \(attempt)")
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: VoiceMealNoSpeechRetry.backoff(restart: attempt))
+            guard let self, self.gate.accepts(token), self.restarts[0] == attempt, !self.stopping,
+                  let sink = self.sink, let recognizer = self.recognizers.first else { return }
+            let request = Self.makeRequest(onDevice: self.requiresOnDevice)
+            sink.add(request, channel: 0)
+            self.tasks[0] = recognizer.recognitionTask(
+                with: request,
+                resultHandler: Self.resultHandler(owner: self, token: token, channel: 0, attempt: attempt)
+            )
+        }
     }
 
     private func interrupted(token: Int) {
