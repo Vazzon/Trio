@@ -31,6 +31,19 @@ enum VoiceMealCaptureEnd: Equatable {
     case failed(VoiceMealCaptureError)
 }
 
+/// When a recognizer gives up with "no speech" (kAFAssistantErrorDomain 1110) before it heard anything and
+/// before Stop, the capture restarts that recognizer on the running audio instead of failing.
+/// Bug 2026-11-19: on device, 1110 arrived 0.4 s after start (2 audio buffers), before the user said a word.
+enum VoiceMealNoSpeechRetry {
+    static let domain = "kAFAssistantErrorDomain"
+    static let code = 1110
+    static let maxRestartsPerChannel = 3
+
+    static func shouldRestart(domain: String, code: Int, hasText: Bool, stopping: Bool, restarts: Int) -> Bool {
+        domain == Self.domain && code == Self.code && !hasText && !stopping && restarts < maxRestartsPerChannel
+    }
+}
+
 /// Ties recognition callbacks to the session that started them; callbacks from older sessions are dropped.
 struct VoiceMealSessionGate {
     private(set) var current = 0
@@ -74,6 +87,17 @@ struct VoiceMealSessionGate {
 private final class VoiceMealRequestSink: @unchecked Sendable {
     private let lock = NSLock()
     private var requests: [Int: SFSpeechAudioBufferRecognitionRequest] = [:]
+    /// Diagnostics only: how much audio reached the requests and how loud it was (no audio is kept).
+    private var bufferCount = 0
+    private var peak: Float = 0
+    private let started = Date()
+
+    /// "buffers=N peak=X elapsed=Ys" for the log.
+    var audioSummary: String {
+        lock.lock()
+        defer { lock.unlock() }
+        return String(format: "buffers=%d peak=%.4f elapsed=%.1fs", bufferCount, peak, Date().timeIntervalSince(started))
+    }
 
     func add(_ request: SFSpeechAudioBufferRecognitionRequest, channel: Int) {
         lock.lock()
@@ -91,6 +115,10 @@ private final class VoiceMealRequestSink: @unchecked Sendable {
     func append(_ buffer: AVAudioPCMBuffer) {
         lock.lock()
         requests.values.forEach { $0.append(buffer) }
+        bufferCount += 1
+        if let samples = buffer.floatChannelData?[0] {
+            for index in 0 ..< Int(buffer.frameLength) { peak = max(peak, abs(samples[index])) }
+        }
         lock.unlock()
     }
 
@@ -122,6 +150,8 @@ private final class VoiceMealRequestSink: @unchecked Sendable {
     private var continuation: CheckedContinuation<String, Error>?
     private var timeoutTask: Task<Void, Never>?
     private var observers: [NSObjectProtocol] = []
+    private var requiresOnDevice = false
+    private var restarts: [Int: Int] = [:]
 
     func requestAccess() async -> VoiceMealCaptureAccess {
         guard await Self.speechAuthorized() else { return .denied }
@@ -165,6 +195,8 @@ private final class VoiceMealRequestSink: @unchecked Sendable {
         recognizers = [recognizer] + (second.map { [$0.recognizer] } ?? [])
         self.onPartial = onPartial
         self.onEnd = onEnd
+        requiresOnDevice = requireOnDevice
+        restarts = [:]
         do {
             let session = AVAudioSession.sharedInstance()
             try session.setCategory(.record, mode: .measurement, options: .duckOthers)
@@ -230,9 +262,24 @@ private final class VoiceMealRequestSink: @unchecked Sendable {
 
     private func handle(
         token: Int, channel: Int, text: String?, segmentConfidences: [Float],
-        utteranceEnded: Bool, isFinal: Bool, failed: Bool
+        utteranceEnded: Bool, isFinal: Bool, failed: Bool, errorDomain: String? = nil, errorCode: Int? = nil,
+        attempt: Int = 0
     ) {
-        guard gate.accepts(token), var collector else { return }
+        // A restarted channel's old task still reports (its cancel error): only the current attempt counts.
+        guard gate.accepts(token), attempt == restarts[channel, default: 0], var collector else { return }
+        if failed, !isFinal, let errorDomain, let errorCode {
+            let channelText = channel == 1 ? collector.secondary?.latest : collector.primary.latest
+            if VoiceMealNoSpeechRetry.shouldRestart(
+                domain: errorDomain, code: errorCode, hasText: channelText?.isEmpty == false,
+                stopping: stopping, restarts: restarts[channel, default: 0]
+            ), restartRecognition(channel: channel, token: token) {
+                return
+            }
+        }
+        if failed {
+            let route = AVAudioSession.sharedInstance().currentRoute.inputs.map(\.portType.rawValue).joined(separator: ",")
+            debug(.service, "VoiceMeal: channel \(channel) failed, \(sink?.audioSummary ?? "no sink") input=\(route)")
+        }
         let update = collector.apply(
             secondaryChannel: channel == 1, text: text, segmentConfidences: segmentConfidences,
             utteranceEnded: utteranceEnded, isFinal: isFinal, failed: failed, stopping: stopping
@@ -254,6 +301,22 @@ private final class VoiceMealRequestSink: @unchecked Sendable {
             // next to a dosing screen.
             end(update.primaryFailed ? .failed(.recognitionFailed) : .final(collector.pickedText))
         }
+    }
+
+    /// New request + task for one channel on the audio that is already running. False when the channel is gone.
+    private func restartRecognition(channel: Int, token: Int) -> Bool {
+        guard let sink, channel < recognizers.count, tasks[channel] != nil else { return false }
+        restarts[channel, default: 0] += 1
+        _ = sink.remove(channel: channel)
+        tasks.removeValue(forKey: channel)?.cancel()
+        let request = Self.makeRequest(onDevice: channel == 1 ? true : requiresOnDevice)
+        sink.add(request, channel: channel)
+        tasks[channel] = recognizers[channel].recognitionTask(
+            with: request,
+            resultHandler: Self.resultHandler(owner: self, token: token, channel: channel, attempt: restarts[channel] ?? 0)
+        )
+        debug(.service, "VoiceMeal: channel \(channel) heard no speech yet, restart \(restarts[channel] ?? 0)")
+        return true
     }
 
     private func interrupted(token: Int) {
@@ -327,7 +390,8 @@ private final class VoiceMealRequestSink: @unchecked Sendable {
     private nonisolated static func resultHandler(
         owner: VoiceMealSpeechCapture,
         token: Int,
-        channel: Int
+        channel: Int,
+        attempt: Int = 0
     ) -> (SFSpeechRecognitionResult?, Error?) -> Void {
         { [weak owner] result, error in
             let text = result?.bestTranscription.formattedString
@@ -336,10 +400,21 @@ private final class VoiceMealRequestSink: @unchecked Sendable {
             // Set on the last result of an utterance: after a pause the recognizer starts a new segment.
             let utteranceEnded = result?.speechRecognitionMetadata != nil
             let failed = error != nil
+            let errorDomain = (error as NSError?)?.domain
+            let errorCode = (error as NSError?)?.code
+            if let error {
+                // Domain and code only, never the transcript: tells a transient daemon refusal from a real failure.
+                let ns = error as NSError
+                debug(
+                    .service,
+                    "VoiceMeal: recognizer channel \(channel) error \(ns.domain) \(ns.code) final=\(isFinal) hasText=\(text?.isEmpty == false)"
+                )
+            }
             Task { @MainActor in
                 owner?.handle(
                     token: token, channel: channel, text: text, segmentConfidences: confidences,
-                    utteranceEnded: utteranceEnded, isFinal: isFinal, failed: failed
+                    utteranceEnded: utteranceEnded, isFinal: isFinal, failed: failed,
+                    errorDomain: errorDomain, errorCode: errorCode, attempt: attempt
                 )
             }
         }
