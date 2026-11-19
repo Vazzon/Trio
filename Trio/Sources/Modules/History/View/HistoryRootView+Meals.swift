@@ -7,6 +7,7 @@ extension History.RootView {
             HStack {
                 Text("Type").foregroundStyle(.secondary)
                 Spacer()
+                VoiceMealDiaryLink()
                 filterFutureEntriesButton
             }
             if !carbEntryStored.isEmpty {

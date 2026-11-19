@@ -1,6 +1,86 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Meal diary" : {
+      "localizations" : {
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dziennik posiłków"
+          }
+        }
+      }
+    },
+    "No meals logged" : {
+      "localizations" : {
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Brak zapisanych posiłków"
+          }
+        }
+      }
+    },
+    "Meals from the last 30 days show up here." : {
+      "localizations" : {
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu pojawią się posiłki z ostatnich 30 dni."
+          }
+        }
+      }
+    },
+    "Estimate: 4 kcal per gram of carbs and protein, 9 per gram of fat." : {
+      "localizations" : {
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Szacunek: 4 kcal na gram węglowodanów i białka, 9 na gram tłuszczu."
+          }
+        }
+      }
+    },
+    "Meals: %lld · %lld kcal" : {
+      "localizations" : {
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Posiłki: %lld · %lld kcal"
+          }
+        }
+      }
+    },
+    "%lld kcal" : {
+      "localizations" : {
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld kcal"
+          }
+        }
+      }
+    },
+    "C %@ · F %@ · P %@ g" : {
+      "localizations" : {
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "W %@ · T %@ · B %@ g"
+          }
+        }
+      }
+    },
+    "carbs only" : {
+      "localizations" : {
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "tylko węglowodany"
+          }
+        }
+      }
+    },
     "" : {
       "localizations" : {
         "bg" : {

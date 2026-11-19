@@ -81,6 +81,10 @@ One week, every voice entry checked against a manual entry (label/weighed). **Ki
 
 - 2026-11-10 — **Fork-only.** Upstream rejects any LLM that guides dosing (#888, #953, #1675; see `docs/analysis/upstream-pr/2026-11-10_upstream-ai-policy.md`). The feature stays on this fork as a personal, own-risk feature. The kill signal of the validation week still applies. Revisit upstream only for an LLM-free slice (Open Food Facts as a service integration, #268).
 
+## Meal diary (Dziennik posiłków)
+
+Read-only screen reached from a book icon in the History "Meals" header (`VoiceMealDiaryLink`, one line in `HistoryRootView+Meals.swift`; pushed on History's `NavigationStack`). Visible regardless of the voice-meal setting. Lists meals (`CarbEntryStored` with `isFPU == false`, date <= now, last 30 days) newest first, sectioned by calendar day; the header shows day, meal count and total kcal. A row shows time, kcal (4·carbs + 4·protein + 9·fat, rounded), compact C/F/P grams, and a subtle "carbs only" mark when fat and protein are both 0 (kcal then likely underestimates). A row with a note expands/collapses it on tap. Empty state: `ContentUnavailableView`. No editing, deleting, charts or goals; `CarbsStorage` and Treatments are untouched. Logic: `VoiceMealDiary.swift` (pure, tested in `VoiceMealDiaryTests`), view: `VoiceMealDiaryView.swift`.
+
 ## Open questions
 
 1. Open Food Facts coverage for Polish products — is search good enough, or do we need the barcode as a fallback? Probe 2026-11-09: 1/5 answered ("chleb żytni razowy" → match), 4/5 HTTP 503 from `cgi/search.pl` on retry. Coverage still unknown; search reliability is itself a risk → cache hits locally and plan a second source. Probe 2026-11-10 (5 queries each): `cgi/search.pl` 3/5 answered (one 503, one timeout), search-a-licious `search.openfoodfacts.org/search` 5/5 in under 0.3 s, so step 5 uses search-a-licious with one retry and an LLM fallback (`.orchestrator/artifacts/STEP-5/off-probe.md`). Fitatu has good Polish data per the user; whether it has a usable API is unverified.
