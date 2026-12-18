@@ -287,7 +287,7 @@ private final class VoiceMealRequestSink: @unchecked Sendable {
                     self.collector = collector
                     _ = sink?.remove(channel: 1)
                     tasks.removeValue(forKey: 1)?.cancel()
-                    debug(.service, "VoiceMeal: no speech on the main recognizer, falling back to one recognizer")
+                    debug(.treatments, "VoiceMeal: no speech on the main recognizer, falling back to one recognizer")
                 }
                 restartPrimary(token: token)
                 return
@@ -295,7 +295,7 @@ private final class VoiceMealRequestSink: @unchecked Sendable {
         }
         if failed {
             let route = AVAudioSession.sharedInstance().currentRoute.inputs.map(\.portType.rawValue).joined(separator: ",")
-            debug(.service, "VoiceMeal: channel \(channel) failed, \(sink?.audioSummary ?? "no sink") input=\(route)")
+            debug(.treatments, "VoiceMeal: channel \(channel) failed, \(sink?.audioSummary ?? "no sink") input=\(route)")
         }
         let update = collector.apply(
             secondaryChannel: channel == 1, text: text, segmentConfidences: segmentConfidences,
@@ -307,7 +307,7 @@ private final class VoiceMealRequestSink: @unchecked Sendable {
             // Silent by design: the session goes on with the app-language recognizer. No transcript in the log.
             _ = sink?.remove(channel: 1)
             tasks.removeValue(forKey: 1)?.cancel()
-            debug(.service, "VoiceMeal: second recognizer dropped, continuing with one")
+            debug(.treatments, "VoiceMeal: second recognizer dropped, continuing with one")
         }
         if stopping {
             if collector.allFinished {
@@ -328,7 +328,7 @@ private final class VoiceMealRequestSink: @unchecked Sendable {
         restarts[0] = attempt
         _ = sink?.remove(channel: 0)
         tasks.removeValue(forKey: 0)?.cancel()
-        debug(.service, "VoiceMeal: main recognizer heard no speech yet, restart \(attempt)")
+        debug(.treatments, "VoiceMeal: main recognizer heard no speech yet, restart \(attempt)")
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: VoiceMealNoSpeechRetry.backoff(restart: attempt))
             guard let self, self.gate.accepts(token), self.restarts[0] == attempt, !self.stopping,
@@ -429,7 +429,7 @@ private final class VoiceMealRequestSink: @unchecked Sendable {
                 // Domain and code only, never the transcript: tells a transient daemon refusal from a real failure.
                 let ns = error as NSError
                 debug(
-                    .service,
+                    .treatments,
                     "VoiceMeal: recognizer channel \(channel) error \(ns.domain) \(ns.code) final=\(isFinal) hasText=\(text?.isEmpty == false)"
                 )
             }
