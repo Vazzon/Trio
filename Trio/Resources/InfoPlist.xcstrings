@@ -1136,7 +1136,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Camera is used to scan the code on your Dexcom sensor packaging."
+            "value" : "Camera is used to scan the code on your Dexcom sensor packaging, and when you add a photo of your meal so Trio can recognise the foods for you to check."
           }
         },
         "es" : {
@@ -1184,7 +1184,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aparat służy do zeskanowania kodu znajdującego się na opakowaniu sensora Dexcom."
+            "value" : "Aparat służy do zeskanowania kodu znajdującego się na opakowaniu sensora Dexcom oraz do zdjęcia posiłku, aby Trio rozpoznało produkty do Twojej weryfikacji."
           }
         },
         "pt-PT" : {
