@@ -612,6 +612,48 @@ import WatchConnectivity
         #expect(transport.applicationContexts.map(\.keys.first) == [String?](repeating: WatchMessageKeys.watchState, count: 6))
         #expect(transport.messages.isEmpty)
     }
+
+    @Test("A stalled watch session does not block the main thread") func stalledSessionKeepsMainThreadFree() async throws {
+        transport.contextDelay = 1
+        let start = Date()
+        await manager.sendDataToWatch(WatchState(date: Date()))
+        #expect(Date().timeIntervalSince(start) < 0.5)
+        try await transport.waitForApplicationContexts(1)
+        #expect(transport.applicationContexts.count == 1)
+        #expect(!transport.wasCalledOnMainThread)
+    }
+
+    @Test("Only outdated queued watch states are cancelled") func cancelsOnlyQueuedWatchStates() async throws {
+        let stale = FakeUserInfoTransfer([WatchMessageKeys.watchState: [String: Any]()])
+        let complication = FakeUserInfoTransfer([WatchMessageKeys.watchState: [String: Any]()], isComplication: true)
+        let logs = FakeUserInfoTransfer(["watchLogs": "entry"])
+        transport.outstandingUserInfoTransfers = [stale, complication, logs]
+        manager.cancelQueuedWatchStates(transport)
+        // The send shares the serial queue, so its arrival means the cancelling is done.
+        await manager.sendDataToWatch(WatchState(date: Date()))
+        try await transport.waitForApplicationContexts(1)
+        #expect(stale.isCancelled)
+        #expect(!complication.isCancelled)
+        #expect(!logs.isCancelled)
+    }
+}
+
+private final class FakeUserInfoTransfer: WCSessionUserInfoTransfer {
+    private let info: [String: Any]
+    private let isComplication: Bool
+    private(set) var isCancelled = false
+
+    init(_ info: [String: Any], isComplication: Bool = false) {
+        self.info = info
+        self.isComplication = isComplication
+        super.init()
+    }
+
+    @available(*, unavailable) required init?(coder _: NSCoder) { fatalError("init(coder:) is not used") }
+
+    override var userInfo: [String: Any] { info }
+    override var isCurrentComplicationInfo: Bool { isComplication }
+    override func cancel() { isCancelled = true }
 }
 
 private final class FakeWatchTransport: WatchStateTransport {
@@ -621,8 +663,10 @@ private final class FakeWatchTransport: WatchStateTransport {
     let isComplicationEnabled = false
     let activationState = WCSessionActivationState.activated
     let remainingComplicationUserInfoTransfers = 0
-    let outstandingUserInfoTransfers: [WCSessionUserInfoTransfer] = []
+    var outstandingUserInfoTransfers: [WCSessionUserInfoTransfer] = []
+    var contextDelay: TimeInterval = 0
     private let lock = NSLock()
+    private var calledOnMainThread = false
     private var recordedContexts: [[String: Any]] = []
     private var recordedMessages: [[String: Any]] = []
 
@@ -635,8 +679,15 @@ private final class FakeWatchTransport: WatchStateTransport {
         lock.withLock { recordedMessages.append(message) }
     }
 
+    var wasCalledOnMainThread: Bool { lock.withLock { calledOnMainThread } }
+
     func updateApplicationContext(_ applicationContext: [String: Any]) throws {
-        lock.withLock { recordedContexts.append(applicationContext) }
+        let isMain = Thread.isMainThread
+        Thread.sleep(forTimeInterval: contextDelay)
+        lock.withLock {
+            calledOnMainThread = calledOnMainThread || isMain
+            recordedContexts.append(applicationContext)
+        }
     }
 
     func transferUserInfo(_: [String: Any]) -> WCSessionUserInfoTransfer { WCSessionUserInfoTransfer() }

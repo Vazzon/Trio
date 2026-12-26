@@ -55,7 +55,12 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
     private var lowGlucose: Decimal = 70.0
     private var highGlucose: Decimal = 180.0
     private var activeBolusAmount: Double = 0.0
+    /// Only accessed on `transportQueue`.
     private var lastComplicationTransferDate: Date = .distantPast
+
+    /// Sends run here, in order. After launch these calls wait until WatchConnectivity has read its queued
+    /// transfers from disk; on the main thread that wait got Trio killed by the iOS watchdog.
+    private let transportQueue = DispatchQueue(label: "BaseWatchManager.transportQueue", qos: .utility)
 
     // Queue for handling Core Data change notifications
     private let queue = DispatchQueue(label: "BaseWatchManagerManager.queue", qos: .utility)
@@ -672,16 +677,18 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
     /// - Parameter state: Current WatchState containing glucose data to be sent
     @MainActor func sendDataToWatch(_ state: WatchState) async {
         guard let session = session, let payload = buildWatchStatePayload(state) else { return }
-        updateApplicationContext(with: payload)
+        transportQueue.async {
+            self.updateApplicationContext(session, payload: payload)
 
-        // Reachable means foreground: also send a message.
-        guard session.isReachable else {
-            transferComplicationIfDue(session, payload: payload)
-            return
-        }
+            // Reachable means foreground: also send a message.
+            guard session.isReachable else {
+                self.transferComplicationIfDue(session, payload: payload)
+                return
+            }
 
-        session.sendMessage([WatchMessageKeys.watchState: payload], replyHandler: nil) { error in
-            warning(.watch, "Sending watch state failed", error: error)
+            session.sendMessage([WatchMessageKeys.watchState: payload], replyHandler: nil) { error in
+                warning(.watch, "Sending watch state failed", error: error)
+            }
         }
     }
 
@@ -715,15 +722,30 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
         return Self.watchStateToDictionary(from: state)
     }
 
-    @MainActor private func updateApplicationContext(with payload: [String: Any]) {
+    /// Only on `transportQueue`.
+    private func updateApplicationContext(_ session: WatchStateTransport, payload: [String: Any]) {
         do {
-            try session?.updateApplicationContext([WatchMessageKeys.watchState: payload])
+            try session.updateApplicationContext([WatchMessageKeys.watchState: payload])
         } catch {
             warning(.watch, "Updating the watch application context failed", error: error)
         }
     }
 
-    @MainActor private func transferComplicationIfDue(_ session: WatchStateTransport, payload: [String: Any]) {
+    /// Drops watch states that older versions queued with `transferUserInfo` while the watch was unreachable.
+    /// They are outdated, and WatchConnectivity reads every one of them from disk at each launch.
+    func cancelQueuedWatchStates(_ session: WatchStateTransport) {
+        transportQueue.async {
+            let stale = session.outstandingUserInfoTransfers.filter {
+                !$0.isCurrentComplicationInfo && $0.userInfo[WatchMessageKeys.watchState] != nil
+            }
+            guard !stale.isEmpty else { return }
+            stale.forEach { $0.cancel() }
+            info(.watch, "Cancelled \(stale.count) outdated watch states queued by an older version")
+        }
+    }
+
+    /// Only on `transportQueue`.
+    private func transferComplicationIfDue(_ session: WatchStateTransport, payload: [String: Any]) {
         let now = Date()
         guard session.isComplicationEnabled, ComplicationTransferBudget.isTransferDue(
             at: now,
@@ -770,6 +792,8 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
 
         info(.watch, "Watch session activated, state \(activationState.rawValue), reachable: \(session.isReachable)")
 
+        cancelQueuedWatchStates(session)
+
         // Try to send initial data after activation
         Task {
             await self.pushWatchState()
@@ -805,7 +829,9 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
                 return
             }
             // Context as fresh as the reply.
-            self.updateApplicationContext(with: payload)
+            if let session = self.session {
+                self.transportQueue.async { self.updateApplicationContext(session, payload: payload) }
+            }
             replyHandler([WatchMessageKeys.watchState: payload])
         }
     }
