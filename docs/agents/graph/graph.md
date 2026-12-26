@@ -4,13 +4,13 @@
 
 ```mermaid
 flowchart LR
-  voice_meal["voice-meal (15)"]
+  voice_meal["voice-meal (17)"]
   treatments["treatments (8)"]
-  aps["aps (82)"]
-  modules["modules (334)"]
-  services["services (93)"]
-  shortcuts["shortcuts (19)"]
-  app_core["app-core (165)"]
-  model["model (61)"]
-  extensions["extensions (85)"]
+  aps["aps (84)"]
+  modules["modules (359)"]
+  services["services (103)"]
+  shortcuts["shortcuts (20)"]
+  app_core["app-core (170)"]
+  model["model (71)"]
+  extensions["extensions (98)"]
 ```
