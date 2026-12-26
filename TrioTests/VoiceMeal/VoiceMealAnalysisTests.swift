@@ -46,27 +46,6 @@ private struct HangingLookup: NutritionLookup {
     }
 }
 
-private final class StartParser: MealParser, @unchecked Sendable {
-    private(set) var inputs: [VoiceMealInput] = []
-    func parse(_ input: VoiceMealInput) async throws -> [ParsedFoodItem] {
-        inputs.append(input)
-        return [ReviewFixtures.item("Jajka")]
-    }
-}
-
-@MainActor private final class DeniedCapture: VoiceMealSpeechCapturing {
-    func requestAccess() async -> VoiceMealCaptureAccess { .denied }
-    func isRecognizerAvailable(for _: Locale) -> Bool { true }
-    func supportsOnDeviceRecognition(for _: Locale) -> Bool { true }
-    func start(
-        locale _: Locale, alsoLocale _: Locale?, requireOnDevice _: Bool,
-        onPartial _: @escaping (String) -> Void,
-        onEnd _: @escaping @MainActor(VoiceMealCaptureEnd) -> Void
-    ) throws {}
-    func stop() async throws -> String { "" }
-    func cancel() {}
-}
-
 @MainActor @Suite("Voice meal analysis: concurrency and deadline") struct VoiceMealAnalysisTests {
     private func items(_ count: Int) -> [ParsedFoodItem] {
         (1 ... count).map { ReviewFixtures.item("Item\($0)", quantity: Double($0)) }
@@ -158,49 +137,5 @@ private final class StartParser: MealParser, @unchecked Sendable {
         await old.value
         #expect(model.phase == .ready)
         #expect(model.rows.map(\.name) == ["Fast"])
-    }
-}
-
-@MainActor @Suite("Voice meal sheet start") struct VoiceMealStartTests {
-    private func makeFlow(parser: StartParser) -> VoiceMealFlow {
-        VoiceMealFlow(
-            capture: DeniedCapture(),
-            review: VoiceMealReviewModel(parser: parser, lookup: FakeNutritionLookup()),
-            defaults: UserDefaults(suiteName: "VoiceMealStartTests.\(UUID().uuidString)")!,
-            preferredLanguages: ["pl-PL"]
-        )
-    }
-
-    @Test("A photo presentation starts on appear and lands in review with only the image") func photoStartsOnAppear() async {
-        let parser = StartParser()
-        let flow = makeFlow(parser: parser)
-        #expect(flow.phase == .idle)
-        let jpeg = Data([0xFF, 0xD8])
-        await flow.start(.photo(jpeg))
-        #expect(flow.phase == .review)
-        for _ in 0 ..< 100 where flow.review.phase != .ready { try? await Task.sleep(for: .milliseconds(10)) }
-        #expect(flow.review.phase == .ready)
-        #expect(parser.inputs == [VoiceMealInput(transcript: nil, imageJPEG: jpeg)])
-    }
-
-    @Test("A second appearance while running does not restart; after a cancel it starts again") func idleGuard() async {
-        let parser = StartParser()
-        let flow = makeFlow(parser: parser)
-        await flow.start(.photo(Data([1])))
-        await flow.start(.photo(Data([2])))
-        for _ in 0 ..< 100 where flow.review.phase != .ready { try? await Task.sleep(for: .milliseconds(10)) }
-        #expect(parser.inputs.count == 1)
-        flow.cancel()
-        #expect(flow.phase == .idle)
-        await flow.start(.photo(Data([3])))
-        #expect(flow.phase == .review)
-    }
-
-    @Test("A voice presentation starts the mic flow on appear (denied access shows the message)") func voiceStartsOnAppear() async {
-        let flow = makeFlow(parser: StartParser())
-        #expect(flow.phase == .idle)
-        await flow.start(.voice)
-        guard case .message = flow.phase else { Issue.record("expected message phase")
-            return }
     }
 }

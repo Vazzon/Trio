@@ -3,7 +3,8 @@ import SwiftUI
 /// Review screen for a parsed meal. Hands control back through closures; it never saves or doses.
 struct VoiceMealReviewView: View {
     @Bindable var model: VoiceMealReviewModel
-    let onCancel: () -> Void
+    /// Back to the compose screen, text and photo kept.
+    let onBack: () -> Void
     let onUse: () -> Void
     /// Raises the photo request; the pickers live on the sheet root, not here (this view swaps its content while
     /// analysing). nil hides the photo button.
@@ -16,7 +17,7 @@ struct VoiceMealReviewView: View {
         NavigationStack {
             content
                 .background(appState.trioBackgroundColor(for: colorScheme))
-                .navigationTitle(model.isPhotoOnly ? Text("Meal from photo") : Text("Voice meal"))
+                .navigationTitle(model.isPhotoOnly ? Text("Meal from photo") : Text("Check the meal"))
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar { toolbar }
         }
@@ -93,13 +94,9 @@ struct VoiceMealReviewView: View {
     }
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
-        if case .failed = model.phase {
-            ToolbarItem(placement: .cancellationAction) { Button("Close", action: onCancel) }
-        } else {
-            ToolbarItem(placement: .cancellationAction) { Button("Cancel", action: onCancel) }
-            ToolbarItem(placement: .confirmationAction) {
-                Button("Use", action: onUse).disabled(!model.canUse)
-            }
+        ToolbarItem(placement: .cancellationAction) { Button("Back", action: onBack) }
+        ToolbarItem(placement: .confirmationAction) {
+            Button("Use", action: onUse).disabled(!model.canUse)
         }
     }
 }
@@ -206,7 +203,7 @@ private struct VoiceMealReviewRowView: View {
 
     #Preview("Ready") {
         let model = VoiceMealReviewModel(parser: PreviewParser(), lookup: PreviewLookup())
-        return VoiceMealReviewView(model: model, onCancel: {}, onUse: {})
+        return VoiceMealReviewView(model: model, onBack: {}, onUse: {})
             .environment(AppState())
             .task { await model.analyse(VoiceMealInput(transcript: "2 jajka i łyżka majonezu")) }
     }

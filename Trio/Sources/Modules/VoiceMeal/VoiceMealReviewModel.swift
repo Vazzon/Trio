@@ -218,10 +218,15 @@ enum VoiceMealReviewPhase: Equatable {
         return result.filter { $0.kept != nil }
     }
 
-    /// Input for adding a photo to the current meal: the original transcript plus what the user did to the rows,
-    /// so edited amounts and removed foods survive the re-analysis.
-    func inputAddingPhoto(_ jpeg: Data, transcript: String?) -> VoiceMealInput {
-        VoiceMealInput(transcript: transcript, imageJPEG: jpeg, corrections: correctionsLine())
+    /// Forgets the meal: rows, edits, removals and input. A running analysis can no longer write its result.
+    func reset() {
+        generation += 1
+        phase = .idle
+        rows = []
+        keptRows = []
+        removedNames = []
+        skippedFromPhoto = []
+        input = nil
     }
 
     /// The hint for the parser: kept rows ("Already confirmed by the user, do not list again: Jajka 120 g; …")

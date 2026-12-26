@@ -11,7 +11,7 @@ enum VoiceMealDisclosure {
 
     static var privacy: String {
         String(
-            localized: "Your spoken description (as text) and meal photos are sent to OpenAI; food names are sent to Open Food Facts. No glucose, insulin or settings data is sent."
+            localized: "Your voice recording, meal description and meal photos are sent to OpenAI; food names are sent to Open Food Facts. No glucose, insulin or settings data is sent."
         )
     }
 
@@ -89,11 +89,11 @@ struct VoiceMealSettingsView: View {
                 units: settingsManager.settings.units,
                 type: .boolean,
                 label: title,
-                miniHint: String(localized: "Fill in carbs, fat and protein from a spoken or photographed meal."),
+                miniHint: String(localized: "Fill in carbs, fat and protein from a described or photographed meal."),
                 verboseHint: VStack(alignment: .leading, spacing: 10) {
                     Text("Default: OFF").bold()
                     Text(
-                        "When enabled, the meal screen shows a mic and a photo button. You describe the meal or take a photo, Trio looks up the nutrition and fills in carbs, fat and protein for you to review."
+                        "When enabled, the meal screen shows two buttons: describe the meal and photo. You type or dictate the meal, add a photo if you like, and tap Analyse. Trio looks up the nutrition and fills in carbs, fat and protein for you to review."
                     )
                     Text(VoiceMealDisclosure.estimates)
                     Text(VoiceMealDisclosure.privacy)
@@ -102,7 +102,7 @@ struct VoiceMealSettingsView: View {
                 headerText: title,
                 footerText: VoiceMeal.bundledAPIKey() == nil
                     ? VoiceMealDisclosure
-                    .all + "\n\n" + String(localized: "This build has no OpenAI key; the mic button stays hidden.")
+                    .all + "\n\n" + String(localized: "This build has no OpenAI key; the meal buttons stay hidden.")
                     : VoiceMealDisclosure.all
             )
         }

@@ -16,9 +16,9 @@ Say what you ate. Trio fills carbs, fat and protein on the meal entry screen. Yo
 
 ## Flow
 
-1. Mic button on the meal section of `TreatmentsRootView`.
-2. Speech to text: `SFSpeechRecognizer`, locale from the app language (pl-PL, en-US …), `requiresOnDeviceRecognition = true` when `supportsOnDeviceRecognition`, otherwise ask once before using Apple's server recognition.
-3. Transcript → **MealParser** (cloud LLM) → structured items.
+1. "Describe meal" or "Photo" on the meal section of `TreatmentsRootView` opens the compose screen: editable text, Dictate, photo (attach, replace, remove), Analyse. Dictate records up to 60 s, sends the m4a to OpenAI `gpt-transcribe` and appends the words to the text.
+2. "Analyse" is the first moment anything goes to the parser. "Back" in the review returns to the compose screen with text and photo kept. Analyse again: same meal → the same review with the edits; same words and a new photo → re-analysis that keeps the edits; new words or a removed photo → a fresh review.
+3. Text and/or photo → **MealParser** (cloud LLM) → structured items.
 4. Each item → **NutritionLookup** → macros for the parsed amount.
 5. Review sheet: one row per item (name, amount in g, carbs/fat/protein, source badge, confidence). Every row editable or removable. Totals at the bottom.
 6. "Use" → writes totals into `TreatmentsStateModel` `carbs`, `fat`, `protein`; item list goes into `note`. The normal treatment flow takes over.
@@ -27,7 +27,9 @@ Say what you ate. Trio fills carbs, fat and protein on the meal entry screen. Yo
 
 | Component | Responsibility | Notes |
 |---|---|---|
-| `VoiceMealCapture` | mic permission, record, transcript | `NSMicrophoneUsageDescription`, `NSSpeechRecognitionUsageDescription` in Info.plist |
+| `VoiceMealComposeView` | text, dictation and photo before the analysis | state lives in `VoiceMealFlow` |
+| `VoiceMealRecorder` | mic permission, m4a recording | `NSMicrophoneUsageDescription` in Info.plist; the temporary file is deleted when the recording ends |
+| `OpenAITranscriber` | m4a → text, one multipart call over `URLSession` | model `gpt-transcribe`; hints: Polish, English, food brands |
 | `MealParser` (protocol) | transcript and/or photo → `[ParsedFoodItem]` | v1 impl: `OpenAIMealParser` |
 | `OpenAIMealParser` | one OpenAI REST call over `URLSession` (no SDK), JSON-schema structured output, image input for photos | model `gpt-6.1-terra` in one constant |
 | `NutritionLookup` | item → macros per 100 g → scaled to amount | Open Food Facts search API first, then LLM estimate |
@@ -44,23 +46,23 @@ Macro source badge per item: `OFF` (product match), `OFF generic`, `LLM estimate
 - Any item with `confidence < 0.6` or source `LLM estimate` is highlighted, and totals show "contains estimates".
 - Spoken numbers are echoed back in the review ("2 jajka", "1 łyżka") so a misheard "15"/"50" is visible before confirm.
 - Network or API failure → clear error, fields untouched. Never a partial silent fill.
-- Feature off by default. No key = no button.
+- Feature off by default. No key = no buttons.
 
 ## Privacy
 
-- The transcript text and meal photos go to OpenAI; food names go to Open Food Facts. No glucose, IOB, settings or identifiers are sent. The setting is named "Meal analysis (AI)" and turning it on needs an explicit confirmation alert.
+- The voice recording, the meal text and meal photos go to OpenAI; food names go to Open Food Facts. No glucose, IOB, settings or identifiers are sent. The setting is named "Meal analysis (AI)" and turning it on needs an explicit confirmation alert.
 - Settings screen states this in one sentence next to the toggle.
 
 ## Upstream reality
 
-A cloud LLM with a user API key is the weakest point for an upstream PR. Mitigations: off by default, provider behind `MealParser`, no data beyond the transcript. Ask in Trio discussions/Discord before opening the PR.
+A cloud LLM with a user API key is the weakest point for an upstream PR. Mitigations: off by default, provider behind `MealParser`, no data beyond the meal description. Ask in Trio discussions/Discord before opening the PR.
 
 ## Acceptance
 
 - [ ] Saying a 2–3 item meal fills carbs/fat/protein and lists every item with a source badge.
 - [ ] Nothing is saved or bolused until the existing confirm action.
 - [ ] Editing or removing a row updates the totals.
-- [ ] No API key → no mic button; API/network error → message, fields unchanged.
+- [ ] No API key → no meal buttons; API/network error → message, fields unchanged.
 - [ ] Polish and English input both parse.
 
 ## Validation (personal, before any PR)
@@ -82,7 +84,7 @@ One week, every voice entry checked against a manual entry (label/weighed). **Ki
 - 2026-11-10 — **Fork-only.** Upstream rejects any LLM that guides dosing (#888, #953, #1675; see `docs/analysis/upstream-pr/2026-11-10_upstream-ai-policy.md`). The feature stays on this fork as a personal, own-risk feature. The kill signal of the validation week still applies. Revisit upstream only for an LLM-free slice (Open Food Facts as a service integration, #268).
 
 - 2026-12-26 — **Compose screen before analysis** (user's call: speech recognition works poorly, and nothing can be fixed before the text is sent). One screen for voice, keyboard and photo: an editable text field, "Dictate" (appends to the text), "Photo" (attach, replace, remove), "Analyse". Nothing goes to the parser before "Analyse". From the review the user can go back to this screen with text and photo kept.
-- 2026-12-26 — **Speech to text: OpenAI `gpt-transcribe`** replaces `SFSpeechRecognizer`. The user agreed that the voice recording goes to OpenAI. Same key; $0.0045/min; takes keyword and language hints (Polish, English, brand names). Rejected: Apple `SpeechTranscriber` (no Polish, checked on macOS 26.6), Apple `DictationTranscriber` (has pl_PL, not measured), ElevenLabs Scribe (best for Polish in arXiv 2603.02246, but a second provider and key). No Polish result for `gpt-transcribe` was found. **Signal it does not work:** it gets numbers or foods wrong on the user's own recordings; then try Scribe. Flow step 2 and the Privacy section describe the old engine until this is built.
+- 2026-12-26 — **Speech to text: OpenAI `gpt-transcribe`** replaces `SFSpeechRecognizer`. The user agreed that the voice recording goes to OpenAI. Same key; $0.0045/min; takes keyword and language hints (Polish, English, brand names). Rejected: Apple `SpeechTranscriber` (no Polish, checked on macOS 26.6), Apple `DictationTranscriber` (has pl_PL, not measured), ElevenLabs Scribe (best for Polish in arXiv 2603.02246, but a second provider and key). No published Polish result for `gpt-transcribe` was found; a live probe with synthetic speech (one Polish, one English sentence with amounts and brands) came back exact, and silence came back as empty text. **Signal it does not work:** it gets numbers or foods wrong on the user's own recordings; then try Scribe.
 
 ## Meal diary (Dziennik posiłków)
 

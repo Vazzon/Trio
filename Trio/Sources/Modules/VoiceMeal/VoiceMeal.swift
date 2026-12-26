@@ -1,6 +1,6 @@
 import Foundation
 
-/// Voice meal entry: speech or photo → parsed food items → pre-filled meal entry the user confirms.
+/// Voice meal entry: text, dictation or photo → parsed food items → pre-filled meal entry the user confirms.
 /// Spec: docs/voice-carb-entry/spec.md
 enum VoiceMeal {
     /// Off until the user enables it.
@@ -25,7 +25,7 @@ enum VoiceMeal {
         return key.isEmpty || key.hasPrefix("$(") ? nil : key
     }
 
-    /// The mic button shows only when the user enabled the feature AND a key is bundled.
+    /// The meal buttons show only when the user enabled the feature AND a key is bundled.
     static func isAvailable(enabled: Bool, apiKey: String?) -> Bool {
         guard enabled, let key = apiKey else { return false }
         return !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty

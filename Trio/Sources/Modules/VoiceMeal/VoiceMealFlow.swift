@@ -2,29 +2,6 @@ import Foundation
 import Observation
 
 extension VoiceMeal {
-    /// "pl-PL" when the first preferred language is Polish, otherwise "en-US".
-    static func recognitionLocale(preferredLanguages: [String]) -> Locale {
-        let first = preferredLanguages.first?.lowercased() ?? ""
-        return Locale(identifier: first.hasPrefix("pl") ? "pl-PL" : "en-US")
-    }
-
-    enum RecognitionPlan: Equatable {
-        /// Audio never leaves the phone.
-        case onDevice
-        /// Apple's servers, with the user's earlier consent.
-        case server
-        /// Server recognition is the only option and the user has not agreed (yet).
-        case askConsent
-    }
-
-    /// On-device whenever supported. Otherwise server only after an explicit Allow; a stored Cancel or no answer asks again.
-    static func recognitionPlan(supportsOnDevice: Bool, storedConsent: Bool?) -> RecognitionPlan {
-        if supportsOnDevice { return .onDevice }
-        return storedConsent == true ? .server : .askConsent
-    }
-
-    static let serverRecognitionConsentKey = "VoiceMeal.serverRecognitionConsent"
-
     /// The single place the app picks its nutrition lookup: cache, then Open Food Facts, then an LLM estimate.
     static func makeNutritionLookup() -> any NutritionLookup {
         VoiceMealNutritionLookupChain(
@@ -35,177 +12,222 @@ extension VoiceMeal {
     }
 }
 
-/// Drives the sheet: permissions → listening → transcript → review. Touches the meal fields only through `use(on:)`.
+/// Drives the sheet: compose (text, dictation, photo) ⇄ review. Nothing reaches the parser before `analyse()`.
+/// Touches the meal fields only through `use(on:)`.
 @MainActor @Observable final class VoiceMealFlow {
     enum Phase: Equatable {
         case idle
-        case requestingAccess
-        case needsConsent
-        case listening
-        case transcribing
+        case compose
         case review
-        case message(String, offersSettings: Bool)
         case closed
+    }
+
+    enum Dictation: Equatable {
+        case off
+        case starting
+        case recording
+        case transcribing
+    }
+
+    /// Why the last dictation added nothing. Shown on the compose screen; text and photo stay.
+    struct Notice: Equatable {
+        let text: String
+        var offersSettings = false
     }
 
     static let maxDuration: Duration = .seconds(60)
 
     private(set) var phase: Phase = .idle
-    private(set) var partialTranscript = ""
+    private(set) var dictation: Dictation = .off
+    private(set) var notice: Notice?
+    /// What the user typed and dictated. Editable at any time, also while a dictation is running.
+    var text = ""
+    private(set) var photo: Data?
+    /// A picked photo is still loading (iCloud can take seconds). Analysing now would leave it out.
+    var isLoadingPhoto = false
     let review: VoiceMealReviewModel
 
-    @ObservationIgnored private let capture: any VoiceMealSpeechCapturing
-    @ObservationIgnored private let defaults: UserDefaults
-    @ObservationIgnored private let preferredLanguages: [String]
+    @ObservationIgnored private let recorder: any VoiceMealRecording
+    @ObservationIgnored private let transcriber: any VoiceMealTranscribing
     @ObservationIgnored private let maxDuration: Duration
     @ObservationIgnored private let sleep: @Sendable(Duration) async throws -> Void
+    /// Bumped by every dictation, interruption and cancel, so late answers of an older one are dropped.
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var capTask: Task<Void, Never>?
+    @ObservationIgnored private var dictationTask: Task<Void, Never>?
     @ObservationIgnored private var analysisTask: Task<Void, Never>?
-    @ObservationIgnored private var pendingLocale: Locale?
-    /// The spoken words of this meal, kept so a photo can be added to them later.
-    @ObservationIgnored private var transcript: String?
 
     init(
-        capture: any VoiceMealSpeechCapturing,
+        recorder: any VoiceMealRecording,
+        transcriber: any VoiceMealTranscribing,
         review: VoiceMealReviewModel,
-        defaults: UserDefaults = .standard,
-        preferredLanguages: [String] = Locale.preferredLanguages,
         maxDuration: Duration = VoiceMealFlow.maxDuration,
         sleep: @escaping @Sendable(Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     ) {
-        self.capture = capture
+        self.recorder = recorder
+        self.transcriber = transcriber
         self.review = review
-        self.defaults = defaults
-        self.preferredLanguages = preferredLanguages
         self.maxDuration = maxDuration
         self.sleep = sleep
     }
 
     static func live() -> VoiceMealFlow {
         VoiceMealFlow(
-            capture: VoiceMealSpeechCapture(),
+            recorder: VoiceMealRecorder(),
+            transcriber: OpenAITranscriber(),
             review: VoiceMealReviewModel(parser: OpenAIMealParser(), lookup: VoiceMeal.makeNutritionLookup())
         )
     }
 
-    /// What a sheet presentation starts once it is on screen.
-    enum Start {
-        case voice
-        case photo(Data)
+    /// The meal as it stands on the compose screen. Blank text counts as none (photo-only meal).
+    private var input: VoiceMealInput {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return VoiceMealInput(transcript: trimmed.isEmpty ? nil : trimmed, imageJPEG: photo)
     }
+
+    var canAnalyse: Bool { dictation == .off && !isLoadingPhoto && !input.isEmpty }
+    /// Something would be lost if the sheet went away by an accidental swipe.
+    var hasContent: Bool { dictation != .off || !input.isEmpty }
 
     /// Called when the sheet appears, never from the button: a sheet that bounces while a picker is still
-    /// dismissing would otherwise cancel a flow that was already running. Both entries guard on `.idle`,
-    /// so one appearance starts at most once, and a re-appearance after a cancel starts again.
-    func start(_ start: Start) async {
-        switch start {
-        case .voice: await begin()
-        case let .photo(jpeg): beginPhotoOnly(jpeg)
-        }
+    /// dismissing would otherwise cancel a flow that was already open. The `.idle` guard opens it once per
+    /// appearance, and a re-appearance after a cancel opens it again.
+    func open(photo: Data?) {
+        guard phase == .idle else { return }
+        self.photo = photo
+        phase = .compose
     }
 
-    func begin() async {
-        guard phase == .idle else { return }
+    // MARK: - Dictation
+
+    func startDictation() async {
+        guard phase == .compose, dictation == .off else { return }
         generation += 1
         let mine = generation
-        phase = .requestingAccess
-        partialTranscript = ""
-        let access = await capture.requestAccess()
-        guard mine == generation, phase == .requestingAccess else { return }
-        guard access == .granted else {
-            phase = .message(
-                "Trio needs microphone and speech recognition access. Turn them on in iOS Settings > Trio.",
+        notice = nil
+        dictation = .starting
+        let granted = await recorder.requestAccess()
+        guard mine == generation else { return }
+        guard granted else {
+            dictation = .off
+            notice = Notice(
+                text: String(localized: "Trio needs microphone access. Turn it on in iOS Settings > Trio."),
                 offersSettings: true
             )
             return
         }
-        let locale = VoiceMeal.recognitionLocale(preferredLanguages: preferredLanguages)
-        // Before any consent question: no point asking about servers for a recognizer that cannot run.
-        guard capture.isRecognizerAvailable(for: locale) else {
-            phase = .message(Self.message(for: VoiceMealCaptureError.recognizerUnavailable), offersSettings: false)
+        do {
+            try await recorder.start { [weak self] in self?.interrupted(generation: mine) }
+        } catch {
+            guard mine == generation else { return }
+            fail(error)
             return
         }
-        let stored = defaults.object(forKey: VoiceMeal.serverRecognitionConsentKey) as? Bool
-        let plan = VoiceMeal.recognitionPlan(
-            supportsOnDevice: capture.supportsOnDeviceRecognition(for: locale),
-            storedConsent: stored
-        )
-        switch plan {
-        case .onDevice:
-            // Polish and English are detected automatically: a second on-device recognizer, no server involved.
-            let also = VoiceMeal.secondaryRecognitionLocale(
-                appLocale: locale,
-                isAvailable: { capture.isRecognizerAvailable(for: $0) },
-                supportsOnDevice: { capture.supportsOnDeviceRecognition(for: $0) }
-            )
-            startListening(locale: locale, alsoLocale: also, requireOnDevice: true)
-        case .server: startListening(locale: locale, alsoLocale: nil, requireOnDevice: false)
-        case .askConsent:
-            pendingLocale = locale
-            phase = .needsConsent
+        // A cancel during the start has already been queued behind it and stops the recorder.
+        guard mine == generation else { return }
+        dictation = .recording
+        capTask = Task { [weak self, maxDuration, sleep] in
+            try? await sleep(maxDuration)
+            guard !Task.isCancelled, let self, self.generation == mine else { return }
+            await self.finishDictation()
         }
     }
 
-    /// Answer to the one-time "Apple's servers will process the audio" alert. Cancel records nothing.
-    /// Allow is stored only once recording has actually started.
-    func answerConsent(allow: Bool) {
-        guard phase == .needsConsent, let locale = pendingLocale else { return }
-        pendingLocale = nil
-        if allow {
-            if startListening(locale: locale, alsoLocale: nil, requireOnDevice: false) {
-                defaults.set(true, forKey: VoiceMeal.serverRecognitionConsentKey)
+    /// The user pressed Stop: ends the recording, sends it off and appends the words to the text.
+    func stopDictation() async {
+        guard dictation == .recording else { return }
+        capTask?.cancel()
+        await finishDictation()
+    }
+
+    /// Shared by Stop and the time cap. Never touches `capTask`, so the cap cannot cancel itself.
+    private func finishDictation() async {
+        guard dictation == .recording else { return }
+        dictation = .transcribing
+        let mine = generation
+        let task = Task {
+            do {
+                let audio = try await recorder.stop()
+                guard mine == generation else { return }
+                let spoken = try await transcriber.transcribe(audio).trimmingCharacters(in: .whitespacesAndNewlines)
+                guard mine == generation else { return }
+                guard !spoken.isEmpty else { throw VoiceMealDictationError.nothingHeard }
+                dictation = .off
+                text = text.isEmpty || text.last?.isWhitespace == true ? text + spoken : "\(text) \(spoken)"
+            } catch {
+                guard mine == generation else { return }
+                fail(error)
             }
-        } else {
-            defaults.set(false, forKey: VoiceMeal.serverRecognitionConsentKey)
-            phase = .closed
+        }
+        dictationTask = task
+        await task.value
+    }
+
+    /// A call or another app took the audio. After Stop this is too late to matter: `stop()` reports by itself.
+    private func interrupted(generation mine: Int) {
+        guard mine == generation, dictation == .starting || dictation == .recording else { return }
+        generation += 1
+        capTask?.cancel()
+        fail(VoiceMealDictationError.interrupted)
+    }
+
+    private func fail(_ error: Error) {
+        dictation = .off
+        // Network errors get the generic text; only our own errors are known to carry nothing private.
+        let known = error as? VoiceMealDictationError ?? .invalidResponse
+        notice = Notice(text: known.localizedDescription)
+    }
+
+    // MARK: - Photo
+
+    /// On the compose screen the photo waits for `analyse()`. In the review it re-analyses the meal at once.
+    func addPhoto(_ jpeg: Data) {
+        switch phase {
+        case .compose:
+            photo = jpeg
+        case .review where review.canAddPhoto:
+            photo = jpeg
+            runAnalysis()
+        default: break
         }
     }
 
-    /// The user pressed Stop: ends the audio, takes the final transcript, runs the review.
-    func stop() async {
-        guard phase == .listening else { return }
-        capTask?.cancel()
-        capTask = nil
-        await finishRecording()
+    func removePhoto() {
+        guard phase == .compose else { return }
+        photo = nil
+        // An analysed photo taken away means another meal, also when a new photo follows before the next analysis.
+        if review.usesPhoto { review.reset() }
     }
 
-    /// Sheet dismissed or Cancel: everything torn down, back to idle.
-    func cancel() {
-        generation += 1
-        capTask?.cancel()
-        capTask = nil
-        analysisTask?.cancel()
-        analysisTask = nil
-        pendingLocale = nil
-        transcript = nil
-        capture.cancel()
-        partialTranscript = ""
-        phase = .idle
-    }
+    // MARK: - Review
 
-    /// Photo-only entry: straight into review with just the prepared JPEG. No microphone, no speech permission.
-    /// Only from idle, so a second call on a running flow does nothing.
-    func beginPhotoOnly(_ jpeg: Data) {
-        guard phase == .idle else { return }
-        generation += 1
+    func analyse() {
+        guard phase == .compose, canAnalyse else { return }
+        notice = nil
         phase = .review
-        transcript = nil
-        let review = review
-        analysisTask?.cancel()
-        analysisTask = Task { await review.analyse(VoiceMealInput(transcript: nil, imageJPEG: jpeg)) }
+        runAnalysis()
     }
 
-    /// Re-analyses the same transcript (nil for a photo-only meal) together with a prepared JPEG in one parser call.
-    /// Spoken amounts win (prompt). A failure takes the usual failed/no-rows path; the meal fields are not touched.
-    func addPhoto(_ jpeg: Data) {
-        guard phase == .review, review.canAddPhoto else { return }
-        let transcript = transcript
-        let review = review
+    /// Back to the compose screen with text and photo as they are. A running analysis is stopped.
+    func back() {
+        guard phase == .review else { return }
         analysisTask?.cancel()
-        // Built before `analyse` clears the rows: the user's edited and removed rows travel with the photo.
-        let input = review.inputAddingPhoto(jpeg, transcript: transcript)
-        analysisTask = Task { await review.analyse(input) }
+        phase = .compose
+    }
+
+    /// The user's edits of the rows survive as long as they still describe the same meal: same words, and no photo
+    /// taken away. The words are the truth, so new words start a fresh review.
+    private func runAnalysis() {
+        var next = input
+        if let last = review.input, last.transcript == next.transcript, last.imageJPEG == nil || next.imageJPEG != nil {
+            if last.imageJPEG == next.imageJPEG, review.phase == .ready { return }
+            // Built before `analyse` clears the rows: the edited and removed rows travel with the input.
+            next.corrections = review.correctionsLine()
+        } else {
+            review.reset()
+        }
+        analysisTask?.cancel()
+        analysisTask = Task { [review, next] in await review.analyse(next) }
     }
 
     /// Fills the meal fields from the reviewed rows. Never saves or boluses.
@@ -215,85 +237,19 @@ extension VoiceMeal {
         return true
     }
 
-    // MARK: - Internals
-
-    /// Shared by Stop and the time cap. Never touches `capTask`, so the cap cannot cancel itself.
-    /// If the capture already ended by itself, `captureEnded` has moved the phase and this returns.
-    private func finishRecording() async {
-        guard phase == .listening else { return }
-        phase = .transcribing
-        let mine = generation
-        do {
-            let transcript = try await capture.stop()
-            guard mine == generation else { return }
-            await beginReview(transcript: transcript)?.value
-        } catch {
-            guard mine == generation else { return }
-            phase = .message(Self.message(for: error), offersSettings: false)
-        }
-    }
-
-    /// Synchronous: sets the phase and starts the analysis task. Only the analysis itself is async.
-    private func beginReview(transcript: String) -> Task<Void, Never>? {
-        let trimmed = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else {
-            phase = .message("I did not catch anything. Try again and speak close to the phone.", offersSettings: false)
-            return nil
-        }
-        phase = .review
-        self.transcript = trimmed
-        let review = review
-        let task = Task { await review.analyse(VoiceMealInput(transcript: trimmed)) }
-        analysisTask = task
-        return task
-    }
-
-    /// The capture ended on its own while listening: recognizer error, final result, interruption.
-    /// Runs synchronously on the main actor, so a Stop or cap in the same turn already sees the new phase.
-    private func captureEnded(_ end: VoiceMealCaptureEnd, generation mine: Int) {
-        guard mine == generation, phase == .listening else { return }
+    /// Sheet dismissed or Cancel: everything torn down, back to idle.
+    func cancel() {
+        generation += 1
         capTask?.cancel()
-        capTask = nil
-        switch end {
-        case let .failed(error):
-            capture.cancel()
-            phase = .message(Self.message(for: error), offersSettings: false)
-        case let .final(text):
-            phase = .transcribing
-            _ = beginReview(transcript: text)
-        }
-    }
-
-    @discardableResult private func startListening(locale: Locale, alsoLocale: Locale?, requireOnDevice: Bool) -> Bool {
-        let mine = generation
-        do {
-            try capture.start(
-                locale: locale,
-                alsoLocale: alsoLocale,
-                requireOnDevice: requireOnDevice,
-                onPartial: { [weak self] text in
-                    guard let self, self.generation == mine, self.phase == .listening else { return }
-                    self.partialTranscript = text
-                },
-                onEnd: { [weak self] end in
-                    self?.captureEnded(end, generation: mine)
-                }
-            )
-        } catch {
-            phase = .message(Self.message(for: error), offersSettings: false)
-            return false
-        }
-        phase = .listening
-        capTask = Task { [weak self, maxDuration, sleep] in
-            try? await sleep(maxDuration)
-            guard !Task.isCancelled, let self, self.generation == mine else { return }
-            await self.finishRecording()
-        }
-        return true
-    }
-
-    private static func message(for error: Error) -> String {
-        let detail = (error as? LocalizedError)?.errorDescription ?? "Speech recognition failed."
-        return "\(detail) Nothing was changed."
+        dictationTask?.cancel()
+        analysisTask?.cancel()
+        recorder.cancel()
+        review.reset()
+        dictation = .off
+        notice = nil
+        text = ""
+        photo = nil
+        isLoadingPhoto = false
+        phase = .idle
     }
 }

@@ -6,10 +6,11 @@
       "files": [
         "Trio/Sources/Modules/VoiceMeal/MealParser.swift",
         "Trio/Sources/Modules/VoiceMeal/OpenAIMealParser.swift",
+        "Trio/Sources/Modules/VoiceMeal/OpenAITranscriber.swift",
         "Trio/Sources/Modules/VoiceMeal/VoiceMeal.swift",
+        "Trio/Sources/Modules/VoiceMeal/VoiceMealComposeView.swift",
         "Trio/Sources/Modules/VoiceMeal/VoiceMealDiary.swift",
         "Trio/Sources/Modules/VoiceMeal/VoiceMealDiaryView.swift",
-        "Trio/Sources/Modules/VoiceMeal/VoiceMealDualRecognition.swift",
         "Trio/Sources/Modules/VoiceMeal/VoiceMealEntryRow.swift",
         "Trio/Sources/Modules/VoiceMeal/VoiceMealFlow.swift",
         "Trio/Sources/Modules/VoiceMeal/VoiceMealNutrition.swift",
@@ -17,10 +18,10 @@
         "Trio/Sources/Modules/VoiceMeal/VoiceMealOpenAINutritionEstimator.swift",
         "Trio/Sources/Modules/VoiceMeal/VoiceMealOpenFoodFacts.swift",
         "Trio/Sources/Modules/VoiceMeal/VoiceMealPhoto.swift",
+        "Trio/Sources/Modules/VoiceMeal/VoiceMealRecorder.swift",
         "Trio/Sources/Modules/VoiceMeal/VoiceMealReviewModel.swift",
         "Trio/Sources/Modules/VoiceMeal/VoiceMealReviewView.swift",
-        "Trio/Sources/Modules/VoiceMeal/VoiceMealSettingsView.swift",
-        "Trio/Sources/Modules/VoiceMeal/VoiceMealSpeechCapture.swift"
+        "Trio/Sources/Modules/VoiceMeal/VoiceMealSettingsView.swift"
       ],
       "deps": [],
       "external": []
@@ -1003,6 +1004,6 @@
     "docs/agents/architecture.md": "aab7014051207bb3",
     "docs/agents/extensions.md": "4b6131fefd8eaf92",
     "docs/agents/treatments.md": "fac1e42b88e95b81",
-    "docs/agents/voice-meal.md": "190546bb3d5da09a"
+    "docs/agents/voice-meal.md": "1c55fcfc38618b5e"
   }
 }

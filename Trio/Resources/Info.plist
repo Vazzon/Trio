@@ -96,9 +96,7 @@
 	<key>NSHumanReadableCopyright</key>
 	<string>$(COPYRIGHT_NOTICE)</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Trio listens while you describe a meal so it can fill in carbs, fat and protein for you to check.</string>
-	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>Your meal description is turned into text to fill in carbs, fat and protein for you to check.</string>
+	<string>Trio records your meal description when you tap Dictate and sends it to OpenAI to turn it into text.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>TeamID</key>

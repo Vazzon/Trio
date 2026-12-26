@@ -414556,7 +414556,7 @@
         }
       }
     },
-    "Fill in carbs, fat and protein from a spoken or photographed meal." : {
+    "Fill in carbs, fat and protein from a described or photographed meal." : {
       "localizations" : {
         "pl" : {
           "stringUnit" : {
@@ -414566,23 +414566,152 @@
         }
       }
     },
-    "Listening…" : {
-      "extractionState" : "stale",
+    "Analyse" : {
       "localizations" : {
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Słucham…"
+            "value" : "Analizuj"
           }
         }
       }
     },
-    "Your spoken description (as text) and meal photos are sent to OpenAI; food names are sent to Open Food Facts. No glucose, insulin or settings data is sent." : {
+    "Check the meal" : {
       "localizations" : {
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Twój opis głosowy (jako tekst) i zdjęcia posiłku są wysyłane do OpenAI, a nazwy produktów do Open Food Facts. Dane o glikemii, insulinie i ustawieniach nie są wysyłane."
+            "value" : "Sprawdź posiłek"
+          }
+        }
+      }
+    },
+    "Dictate" : {
+      "localizations" : {
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dyktuj"
+          }
+        }
+      }
+    },
+    "E.g. 2 eggs and a tablespoon of mayonnaise" : {
+      "localizations" : {
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Np. 2 jajka i łyżka majonezu"
+          }
+        }
+      }
+    },
+    "No speech was heard. Try again and speak close to the phone." : {
+      "localizations" : {
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nie usłyszano mowy. Spróbuj ponownie i mów blisko telefonu."
+          }
+        }
+      }
+    },
+    "Remove photo" : {
+      "localizations" : {
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usuń zdjęcie"
+          }
+        }
+      }
+    },
+    "Stop recording" : {
+      "localizations" : {
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zakończ nagrywanie"
+          }
+        }
+      }
+    },
+    "The microphone could not be started." : {
+      "localizations" : {
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nie udało się włączyć mikrofonu."
+          }
+        }
+      }
+    },
+    "The recording could not be turned into text (HTTP %lld)." : {
+      "localizations" : {
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nie udało się zamienić nagrania na tekst (HTTP %lld)."
+          }
+        }
+      }
+    },
+    "The recording could not be turned into text." : {
+      "localizations" : {
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nie udało się zamienić nagrania na tekst."
+          }
+        }
+      }
+    },
+    "The recording was interrupted. Please dictate again." : {
+      "localizations" : {
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nagranie zostało przerwane. Podyktuj jeszcze raz."
+          }
+        }
+      }
+    },
+    "This build has no OpenAI key." : {
+      "localizations" : {
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ta wersja nie ma klucza OpenAI."
+          }
+        }
+      }
+    },
+    "Trio needs microphone access. Turn it on in iOS Settings > Trio." : {
+      "localizations" : {
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trio potrzebuje dostępu do mikrofonu. Włącz go w Ustawieniach iOS > Trio."
+          }
+        }
+      }
+    },
+    "Turning speech into text…" : {
+      "localizations" : {
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zamieniam mowę na tekst…"
+          }
+        }
+      }
+    },
+    "Your voice recording, meal description and meal photos are sent to OpenAI; food names are sent to Open Food Facts. No glucose, insulin or settings data is sent." : {
+      "localizations" : {
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nagranie głosu, opis posiłku i zdjęcia posiłku są wysyłane do OpenAI, a nazwy produktów do Open Food Facts. Dane o glikemii, insulinie i ustawieniach nie są wysyłane."
           }
         }
       }
@@ -414647,16 +414776,6 @@
         }
       }
     },
-    "Speech recognition for this language is not available on your phone. Apple's servers will process the audio." : {
-      "localizations" : {
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rozpoznawanie mowy dla tego języka nie jest dostępne na Twoim telefonie. Dźwięk zostanie przetworzony na serwerach Apple."
-          }
-        }
-      }
-    },
     "Starting…" : {
       "localizations" : {
         "pl" : {
@@ -414677,12 +414796,12 @@
         }
       }
     },
-    "This build has no OpenAI key; the mic button stays hidden." : {
+    "This build has no OpenAI key; the meal buttons stay hidden." : {
       "localizations" : {
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ta wersja nie ma klucza OpenAI; przycisk mikrofonu pozostaje ukryty."
+            "value" : "Ta wersja nie ma klucza OpenAI; przyciski posiłku pozostają ukryte."
           }
         }
       }
@@ -414713,32 +414832,12 @@
         }
       }
     },
-    "Use Apple's servers?" : {
-      "localizations" : {
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Użyć serwerów Apple?"
-          }
-        }
-      }
-    },
     "Meal from photo" : {
       "localizations" : {
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Posiłek ze zdjęcia"
-          }
-        }
-      }
-    },
-    "Voice meal" : {
-      "localizations" : {
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Posiłek głosem"
           }
         }
       }
@@ -414753,12 +414852,12 @@
         }
       }
     },
-    "When enabled, the meal screen shows a mic and a photo button. You describe the meal or take a photo, Trio looks up the nutrition and fills in carbs, fat and protein for you to review." : {
+    "When enabled, the meal screen shows two buttons: describe the meal and photo. You type or dictate the meal, add a photo if you like, and tap Analyse. Trio looks up the nutrition and fills in carbs, fat and protein for you to review." : {
       "localizations" : {
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Po włączeniu na ekranie posiłku pojawią się przyciski mikrofonu i zdjęcia. Opisujesz posiłek lub robisz zdjęcie, a Trio sprawdza wartości odżywcze i uzupełnia węglowodany, tłuszcze i białko do Twojej weryfikacji."
+            "value" : "Po włączeniu na ekranie posiłku pojawią się dwa przyciski: opis posiłku i zdjęcie. Wpisujesz lub dyktujesz posiłek, możesz dodać zdjęcie i dotykasz „Analizuj”. Trio sprawdza wartości odżywcze i uzupełnia węglowodany, tłuszcze i białko do Twojej weryfikacji."
           }
         }
       }

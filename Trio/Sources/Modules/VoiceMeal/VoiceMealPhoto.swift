@@ -44,11 +44,8 @@ enum VoiceMealPhoto {
     }
 }
 
-/// "Add photo" / "Replace photo": camera (when the device has one) or library. Cancelling changes nothing.
+/// The "Photo" button of the meal row: camera (when the device has one) or library. Cancelling changes nothing.
 struct VoiceMealPhotoButton: View {
-    let hasPhoto: Bool
-    /// Replaces the "Add photo" / "Replace photo" label, e.g. the short "Photo" of the meal row.
-    var title: LocalizedStringKey?
     let onPhoto: (Data) -> Void
 
     @State private var requested = false
@@ -57,11 +54,7 @@ struct VoiceMealPhotoButton: View {
         Button {
             requested = true
         } label: {
-            if let title {
-                Label(title, systemImage: "camera")
-            } else {
-                Label(hasPhoto ? "Replace photo" : "Add photo", systemImage: "camera")
-            }
+            Label("Photo", systemImage: "camera")
         }
         .voiceMealPhotoPicker(isRequested: $requested, onPhoto: onPhoto)
     }
@@ -71,13 +64,19 @@ extension View {
     /// Owns the photo dialog, camera cover and library picker. Attach it to a view that stays in the hierarchy
     /// for as long as the pickers can be up (never to a button whose screen swaps while analysing); the button
     /// only sets `isRequested`. `onPhoto` fires after the camera cover or library picker is fully gone.
-    func voiceMealPhotoPicker(isRequested: Binding<Bool>, onPhoto: @escaping (Data) -> Void) -> some View {
-        modifier(VoiceMealPhotoPickerModifier(isRequested: isRequested, onPhoto: onPhoto))
+    /// `isLoading` is true from the pick until `onPhoto` or a failed load.
+    func voiceMealPhotoPicker(
+        isRequested: Binding<Bool>,
+        isLoading: Binding<Bool> = .constant(false),
+        onPhoto: @escaping (Data) -> Void
+    ) -> some View {
+        modifier(VoiceMealPhotoPickerModifier(isRequested: isRequested, isLoading: isLoading, onPhoto: onPhoto))
     }
 }
 
 private struct VoiceMealPhotoPickerModifier: ViewModifier {
     @Binding var isRequested: Bool
+    @Binding var isLoading: Bool
     let onPhoto: (Data) -> Void
 
     @State private var showCamera = false
@@ -121,8 +120,12 @@ private struct VoiceMealPhotoPickerModifier: ViewModifier {
             .onChange(of: libraryItem) {
                 guard let item = libraryItem else { return }
                 libraryItem = nil
+                isLoading = true
                 Task {
-                    guard let data = try? await item.loadTransferable(type: Data.self) else { return }
+                    guard let data = try? await item.loadTransferable(type: Data.self) else {
+                        isLoading = false
+                        return
+                    }
                     let jpeg = await Task.detached { VoiceMealPhoto.prepare(imageData: data) }.value
                     receive(jpeg)
                 }
@@ -134,6 +137,7 @@ private struct VoiceMealPhotoPickerModifier: ViewModifier {
                 VoiceMealCameraPicker { image in
                     showCamera = false
                     guard let image else { return }
+                    isLoading = true
                     Task {
                         let jpeg = await Task.detached { VoiceMealPhoto.prepare(image) }.value
                         receive(jpeg)
@@ -144,7 +148,10 @@ private struct VoiceMealPhotoPickerModifier: ViewModifier {
     }
 
     private func receive(_ jpeg: Data?) {
-        guard let jpeg else { return }
+        guard let jpeg else {
+            isLoading = false
+            return
+        }
         pending = jpeg
         deliver()
     }
@@ -157,6 +164,7 @@ private struct VoiceMealPhotoPickerModifier: ViewModifier {
         if let closed = libraryClosedAt, ContinuousClock.now - closed < Self.librarySettle { return }
         pending = nil
         libraryClosedAt = nil
+        isLoading = false
         onPhoto(jpeg)
     }
 }
