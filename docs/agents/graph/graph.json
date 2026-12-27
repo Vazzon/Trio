@@ -603,7 +603,8 @@
         "Trio/Sources/Services/UserNotifications/UserNotificationsManager.swift",
         "Trio/Sources/Services/WatchManager/AppleWatchManager.swift",
         "Trio/Sources/Services/WatchManager/GarminManager.swift",
-        "Trio/Sources/Services/WatchManager/WatchBatteryStore.swift"
+        "Trio/Sources/Services/WatchManager/WatchBatteryStore.swift",
+        "Trio/Sources/Services/WatchManager/WatchTransferQueue.swift"
       ],
       "deps": [],
       "external": []
@@ -999,7 +1000,7 @@
   "unmapped": [],
   "models": {},
   "docs": {
-    "docs/agents/app.md": "b2b85bc6bd96999f",
+    "docs/agents/app.md": "e48fe670f306d1fc",
     "docs/agents/aps.md": "d9eb9762fbbfdac4",
     "docs/agents/architecture.md": "aab7014051207bb3",
     "docs/agents/extensions.md": "4b6131fefd8eaf92",

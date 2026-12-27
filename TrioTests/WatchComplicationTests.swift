@@ -622,38 +622,43 @@ import WatchConnectivity
         #expect(transport.applicationContexts.count == 1)
         #expect(!transport.wasCalledOnMainThread)
     }
-
-    @Test("Only outdated queued watch states are cancelled") func cancelsOnlyQueuedWatchStates() async throws {
-        let stale = FakeUserInfoTransfer([WatchMessageKeys.watchState: [String: Any]()])
-        let complication = FakeUserInfoTransfer([WatchMessageKeys.watchState: [String: Any]()], isComplication: true)
-        let logs = FakeUserInfoTransfer(["watchLogs": "entry"])
-        transport.outstandingUserInfoTransfers = [stale, complication, logs]
-        manager.cancelQueuedWatchStates(transport)
-        // The send shares the serial queue, so its arrival means the cancelling is done.
-        await manager.sendDataToWatch(WatchState(date: Date()))
-        try await transport.waitForApplicationContexts(1)
-        #expect(stale.isCancelled)
-        #expect(!complication.isCancelled)
-        #expect(!logs.isCancelled)
-    }
 }
 
-private final class FakeUserInfoTransfer: WCSessionUserInfoTransfer {
-    private let info: [String: Any]
-    private let isComplication: Bool
-    private(set) var isCancelled = false
+@Suite("Watch transfer queue") struct WatchTransferQueueTests {
+    @Test("Only an overgrown queue is moved away, then deleted; everything else stays") func discardsOvergrown() throws {
+        let files = FileManager.default
+        let root = files.temporaryDirectory.appendingPathComponent("WatchTransferQueueTests-\(UUID().uuidString)")
+        defer { try? files.removeItem(at: root) }
+        let storage = root.appendingPathComponent("storage"), trash = root.appendingPathComponent("trash")
+        func makeQueue(_ watch: String, entries: Int) throws -> URL {
+            let queue = storage.appendingPathComponent("\(watch)/UserInfoTransfers")
+            for index in 0 ..< entries {
+                try files.createDirectory(at: queue.appendingPathComponent("\(index)"), withIntermediateDirectories: true)
+            }
+            return queue
+        }
+        let large = try makeQueue("A", entries: 1100)
+        let small = try makeQueue("B", entries: 20)
+        let context = storage.appendingPathComponent("A/ApplicationContext")
+        try files.createDirectory(at: context, withIntermediateDirectories: true)
+        let foreign = trash.appendingPathComponent("other")
+        try files.createDirectory(at: foreign, withIntermediateDirectories: true)
 
-    init(_ info: [String: Any], isComplication: Bool = false) {
-        self.info = info
-        self.isComplication = isComplication
-        super.init()
+        #expect(WatchTransferQueue.discardOvergrown(in: storage, trash: trash) == 1)
+        #expect(!files.fileExists(atPath: large.path))
+        #expect(try files.contentsOfDirectory(atPath: small.path).count == 20)
+        #expect(files.fileExists(atPath: context.path))
+        #expect(try files.contentsOfDirectory(atPath: trash.path).count == 2)
+
+        WatchTransferQueue.deleteDiscarded(in: trash)
+        #expect(try files.contentsOfDirectory(atPath: trash.path) == ["other"])
+        #expect(WatchTransferQueue.discardOvergrown(in: storage, trash: trash) == 0)
     }
 
-    @available(*, unavailable) required init?(coder _: NSCoder) { fatalError("init(coder:) is not used") }
-
-    override var userInfo: [String: Any] { info }
-    override var isCurrentComplicationInfo: Bool { isComplication }
-    override func cancel() { isCancelled = true }
+    @Test("No watch folder yet: nothing happens") func missingStorage() {
+        let missing = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        #expect(WatchTransferQueue.discardOvergrown(in: missing, trash: missing) == 0)
+    }
 }
 
 private final class FakeWatchTransport: WatchStateTransport {

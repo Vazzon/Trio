@@ -177,6 +177,10 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
     /// Sets up the WatchConnectivity session if the device supports it
     private func setupWatchSession() {
         if WCSession.isSupported() {
+            let trash = FileManager.default.temporaryDirectory
+            WatchTransferQueue.discardOvergrown(trash: trash)
+            DispatchQueue.global(qos: .background).async { WatchTransferQueue.deleteDiscarded(in: trash) }
+
             let session = WCSession.default
             session.delegate = self
             session.activate()
@@ -731,19 +735,6 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
         }
     }
 
-    /// Drops watch states that older versions queued with `transferUserInfo` while the watch was unreachable.
-    /// They are outdated, and WatchConnectivity reads every one of them from disk at each launch.
-    func cancelQueuedWatchStates(_ session: WatchStateTransport) {
-        transportQueue.async {
-            let stale = session.outstandingUserInfoTransfers.filter {
-                !$0.isCurrentComplicationInfo && $0.userInfo[WatchMessageKeys.watchState] != nil
-            }
-            guard !stale.isEmpty else { return }
-            stale.forEach { $0.cancel() }
-            info(.watch, "Cancelled \(stale.count) outdated watch states queued by an older version")
-        }
-    }
-
     /// Only on `transportQueue`.
     private func transferComplicationIfDue(_ session: WatchStateTransport, payload: [String: Any]) {
         let now = Date()
@@ -791,8 +782,6 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
         }
 
         info(.watch, "Watch session activated, state \(activationState.rawValue), reachable: \(session.isReachable)")
-
-        cancelQueuedWatchStates(session)
 
         // Try to send initial data after activation
         Task {

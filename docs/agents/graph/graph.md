@@ -8,7 +8,7 @@ flowchart LR
   treatments["treatments (8)"]
   aps["aps (84)"]
   modules["modules (359)"]
-  services["services (103)"]
+  services["services (104)"]
   shortcuts["shortcuts (20)"]
   app_core["app-core (170)"]
   model["model (71)"]
