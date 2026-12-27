@@ -24,8 +24,11 @@ enum WatchTransferQueue {
         var discarded = 0
         for watch in watches {
             let queue = watch.appendingPathComponent("UserInfoTransfers", isDirectory: true)
-            guard let size = (try? files.attributesOfItem(atPath: queue.path))?[.size] as? Int, size > maxFolderSize
-            else { continue }
+            guard let size = (try? files.attributesOfItem(atPath: queue.path))?[.size] as? Int else { continue }
+            guard size > maxFolderSize else {
+                info(.watch, "Watch transfer queue kept, folder size \(size) bytes")
+                continue
+            }
             do {
                 try files.moveItem(at: queue, to: trash.appendingPathComponent(discardedPrefix + UUID().uuidString))
                 discarded += 1
@@ -43,7 +46,12 @@ enum WatchTransferQueue {
         for item in (try? files.contentsOfDirectory(at: trash, includingPropertiesForKeys: nil)) ?? []
             where item.lastPathComponent.hasPrefix(discardedPrefix)
         {
-            try? files.removeItem(at: item)
+            do {
+                try files.removeItem(at: item)
+                info(.watch, "Deleted a discarded watch transfer queue")
+            } catch {
+                warning(.watch, "Deleting a discarded watch transfer queue failed", error: error)
+            }
         }
     }
 }
